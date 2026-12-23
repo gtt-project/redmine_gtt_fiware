@@ -174,6 +174,13 @@ class SubscriptionTemplate < ApplicationRecord
     update_column(:webhook_secret, self.class.generate_webhook_secret)
   end
 
+  # Forgets the broker subscription. Skips validation on purpose: the
+  # subscription is gone on the broker, also when the template itself is no
+  # longer valid (its member was removed, for example).
+  def clear_subscription_id!
+    update_columns(subscription_id: nil, updated_at: Time.current)
+  end
+
   # Constant-time comparison of a provided secret against the stored one.
   # Returns false (never raises) for a blank stored or provided secret.
   def valid_webhook_secret?(provided)
@@ -344,6 +351,11 @@ class SubscriptionTemplate < ApplicationRecord
 
     if member && member.project_id != project_id
       errors.add :member, :inclusion
+    end
+    # Only when it changes: removing a tracker from the project later must not
+    # block unrelated edits.
+    if tracker && (tracker_id_changed? || project_id_changed?) && !project.trackers.include?(tracker)
+      errors.add :tracker, :inclusion
     end
     if issue_category && issue_category.project_id != project_id
       errors.add :issue_category, :inclusion

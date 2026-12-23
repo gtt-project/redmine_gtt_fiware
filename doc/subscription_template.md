@@ -33,7 +33,8 @@ visible fields.
   `${attrs.temperature.value}`.
 - **Preview with a sample entity**: renders the subject and description
   against a real entity fetched from the broker, before anything is saved or
-  published.
+  published. On NGSI-LD connections the type is looked up with the
+  subscription's `@context`.
 
 ## Filters
 
