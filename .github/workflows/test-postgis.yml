@@ -155,6 +155,17 @@ jobs:
         working-directory: redmine
         run: bundle exec rake zeitwerk:check
 
+      # Before the tests on purpose: they reload the schema, which drops the
+      # plugin's migration records, and an uninstall after that reverts nothing
+      # and always passes.
+      - name: Run uninstall test
+        env:
+          RAILS_ENV: test
+        working-directory: redmine
+        run: |
+          bundle exec rake redmine:plugins:migrate NAME=${{ env.PLUGIN_NAME }} VERSION=0
+          bundle exec rake redmine:plugins:migrate NAME=${{ env.PLUGIN_NAME }}
+
       - name: Run tests
         env:
           RAILS_ENV: test
@@ -178,9 +189,3 @@ jobs:
               echo "Skipping $suite tests ($dir does not exist yet)"
             fi
           done
-
-      - name: Run uninstall test
-        env:
-          RAILS_ENV: test
-        working-directory: redmine
-        run: bundle exec rake redmine:plugins:migrate NAME=${{ env.PLUGIN_NAME }} VERSION=0
