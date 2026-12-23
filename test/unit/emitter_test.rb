@@ -473,4 +473,185 @@ class EmitterTest < ActiveSupport::TestCase
     assert issue.persisted?
     assert_equal 2, attempts.length, 'the second connection must still be attempted'
   end
+
+  # --- withdrawal: an entity must not outlive the right to publish it -------
+
+  def withdrawals(requests)
+    requests.select { |request| request.is_a?(Net::HTTP::Delete) }.map(&:path)
+  end
+
+  def with_emission(&block)
+    with_settings(plugin_redmine_gtt_fiware: { 'fiware_instance_id' => 'test-town' }, &block)
+  end
+
+  def entity_path(issue)
+    "/ngsi-ld/v1/entities/urn:ngsi-ld:Issue:redmine:test-town:#{issue.id}"
+  end
+
+  def test_an_issue_that_becomes_private_is_withdrawn
+    with_emission do
+      requests = stub_broker(created_response)
+      issue = Issue.find(1)
+      issue.is_private = true
+      issue.save!
+      assert_equal [entity_path(issue)], withdrawals(requests)
+      assert_equal 1, requests.size, 'nothing is published'
+    end
+  end
+
+  # Repeats a withdrawal the broker missed, and cleans up older leftovers.
+  def test_a_private_issue_is_withdrawn_again_on_the_next_update
+    with_emission do
+      issue = Issue.find(1)
+      issue.update_columns(is_private: true)
+      requests = stub_broker(created_response)
+      issue.reload.update!(subject: 'Still private')
+      assert_equal [entity_path(issue)], withdrawals(requests)
+    end
+  end
+
+  def test_a_new_private_issue_causes_no_request
+    with_emission do
+      requests = stub_broker(created_response)
+      build_issue(is_private: true).save!
+      assert_empty requests
+    end
+  end
+
+  def test_an_issue_moved_to_an_unmapped_tracker_is_withdrawn
+    with_emission do
+      requests = stub_broker(created_response)
+      issue = Issue.find(1)
+      issue.tracker_id = 2
+      issue.save!
+      assert_equal [entity_path(issue)], withdrawals(requests)
+      assert_equal 1, requests.size
+    end
+  end
+
+  def test_an_issue_moved_to_a_project_without_emission_is_withdrawn
+    with_emission do
+      requests = stub_broker(created_response)
+      issue = Issue.find(1)
+      issue.project = Project.find(2)
+      issue.save!
+      assert_equal 2, issue.reload.project_id
+      assert_includes withdrawals(requests), entity_path(issue)
+      assert_empty(requests.reject { |request| request.is_a?(Net::HTTP::Delete) })
+    end
+  end
+
+  # Several saves in one transaction commit once; the state before the first
+  # one is what the broker knows.
+  def test_the_state_before_the_transaction_decides
+    with_emission do
+      requests = stub_broker(created_response)
+      issue = Issue.find(1)
+      Issue.transaction do
+        issue.update!(tracker_id: 2)
+        issue.update!(subject: 'Second save')
+      end
+      assert_equal [entity_path(issue)], withdrawals(requests)
+    end
+  end
+
+  def test_a_public_update_withdraws_nothing
+    with_emission do
+      requests = stub_broker(created_response)
+      Issue.find(1).update!(subject: 'Changed')
+      assert_empty withdrawals(requests)
+      assert_equal 1, requests.size
+    end
+  end
+
+  def test_deleting_a_private_issue_withdraws_it
+    with_emission do
+      issue = Issue.find(1)
+      issue.update_columns(is_private: true)
+      requests = stub_broker(created_response)
+      issue.reload.destroy
+      assert_includes withdrawals(requests), entity_path(issue)
+    end
+  end
+
+  def test_deleting_the_project_withdraws_its_issues
+    with_emission do
+      requests = stub_broker(created_response)
+      ids = @project.issues.where(tracker_id: 1).pluck(:id)
+      assert ids.any?
+      Project.find(@project.id).destroy
+      assert_empty ids.map { |id| entity_path(Issue.new.tap { |i| i.id = id }) } - withdrawals(requests)
+    end
+  end
+
+  def posts(requests)
+    requests.reject { |request| request.is_a?(Net::HTTP::Delete) }
+  end
+
+  # The parent takes its dates from its subtasks. Destroying the first subtask
+  # therefore saves a copy of the parent before the parent itself is destroyed.
+  def subtasks_before_parent
+    children = [Issue.find(1), build_issue(subject: 'Second subtask').tap(&:save!)]
+    parent = build_issue(subject: 'Parent')
+    parent.save!
+    children.each_with_index do |child, index|
+      child.reload.update!(parent_issue_id: parent.id, start_date: Date.new(2026, 1, 5 + index),
+                           due_date: Date.new(2026, 1, 9 + index))
+    end
+    [*children, parent.reload]
+  end
+
+  def test_deleting_a_project_with_subtasks_publishes_nothing
+    with_emission do
+      *children, parent = subtasks_before_parent
+      requests = stub_broker(created_response)
+      Project.find(@project.id).destroy
+      assert_not Issue.exists?(parent.id)
+      assert_empty posts(requests)
+      assert_empty [*children, parent].map { |issue| entity_path(issue) } - withdrawals(requests)
+    end
+  end
+
+  def test_deleting_a_parent_issue_publishes_nothing
+    with_emission do
+      *children, parent = subtasks_before_parent
+      requests = stub_broker(created_response)
+      Issue.find(parent.id).destroy
+      assert_empty posts(requests)
+      assert_empty [*children, parent].map { |issue| entity_path(issue) } - withdrawals(requests)
+    end
+  end
+
+  def test_deleting_subtask_and_parent_in_one_transaction_publishes_nothing
+    with_emission do
+      *children, parent = subtasks_before_parent
+      requests = stub_broker(created_response)
+      Issue.transaction do
+        children.first.destroy
+        Issue.find(parent.id).destroy
+      end
+      assert_empty posts(requests)
+      assert_includes withdrawals(requests), entity_path(parent)
+    end
+  end
+
+  def test_deleting_a_project_without_emission_causes_no_request
+    with_emission do
+      subtasks_before_parent
+      Project.find(@project.id).disable_module!(:gtt_fiware_emission)
+      requests = stub_broker(created_response)
+      Project.find(@project.id).destroy
+      assert_empty requests
+    end
+  end
+
+  def test_an_unreachable_broker_is_tried_once_when_a_project_is_deleted
+    with_emission do
+      assert_operator @project.issues.where(tracker_id: 1).count, :>, 1
+      attempts = 0
+      RedmineGttFiware::BrokerHttp.stubs(:request).with { attempts += 1 }.raises(Errno::ECONNREFUSED)
+      Project.find(@project.id).destroy
+      assert_equal 1, attempts
+    end
+  end
 end

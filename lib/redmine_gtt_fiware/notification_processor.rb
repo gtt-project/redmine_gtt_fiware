@@ -89,7 +89,13 @@ module RedmineGttFiware
         .where(fiware_entity: entity.id, subscription_template_id: @template.id)
         .where('created_on >= ?', Time.now - window.seconds)
         .order(created_on: :desc)
-        .first
+        .detect { |issue| updatable?(issue) }
+    end
+
+    # An issue that was moved to another project is only updated while the
+    # member can still see it there.
+    def updatable?(issue)
+      issue.project_id == @template.project_id || issue.visible?(User.current)
     end
 
     def process_create(entity)

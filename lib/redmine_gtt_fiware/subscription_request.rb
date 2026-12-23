@@ -32,7 +32,7 @@ module RedmineGttFiware
 
     # DELETE target that removes the template's current subscription.
     def subscription_url
-      "#{api_base}/subscriptions/#{@template.subscription_id}"
+      "#{api_base}/subscriptions/#{subscription_id_segment}"
     end
 
     # Broker entities collection (used by the copy-as-curl helper).
@@ -56,6 +56,17 @@ module RedmineGttFiware
     end
 
     private
+
+    # Ids are validated when they are stored. One stored before that check
+    # existed may still be percent-encoded, as some brokers send it, so it is
+    # decoded first. Anything unusual is escaped, dots included, so it cannot
+    # leave the collection.
+    def subscription_id_segment
+      id = SubscriptionTemplate.decode_subscription_id(@template.subscription_id.to_s)
+      return id if id.match?(SubscriptionTemplate::SUBSCRIPTION_ID_PATTERN)
+
+      ERB::Util.url_encode(id).gsub('.', '%2E')
+    end
 
     # The connection URL with the standard's version prefix
     # (BrokerConnection#api_base handles preserving explicit versioned paths).

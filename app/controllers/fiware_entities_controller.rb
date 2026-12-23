@@ -18,7 +18,7 @@ class FiwareEntitiesController < ApplicationController
       return
     end
 
-    entity = RedmineGttFiware::IssueEntity.new(@issue, mapping_for(@issue)).to_h
+    entity = RedmineGttFiware::IssueEntity.new(@issue, mapping_for(@issue), viewer: User.current).to_h
     render json: entity, content_type: 'application/ld+json'
   end
 

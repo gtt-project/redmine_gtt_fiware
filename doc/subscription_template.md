@@ -96,7 +96,7 @@ hidden, the status list offers what the tracker's workflow allows for the
 - **Federation** and **Federation watch**: see [Federation](federation.md).
 - **Throttling (s)**: overrides the connection's throttling.
 - **Subscription ID**: set automatically when publishing; shown for
-  reference.
+  reference. It can belong to one subscription template only.
 
 ## Publishing
 

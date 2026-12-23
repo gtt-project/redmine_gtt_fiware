@@ -31,6 +31,7 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
       issue_priority_id: IssuePriority.first.id,
       member_id: 1 # jsmith on project 1 (Manager)
     )
+    Project.find(1).enable_module!('gtt_fiware')
   end
 
   # One raw NGSIv2 entity as the broker sends it inside the notification's
@@ -723,5 +724,35 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_equal 'image/png', issue.attachments.first.content_type
   ensure
     tempfile&.close!
+  end
+
+  def test_create_rejects_a_locked_member
+    User.find(2).update_columns(status: User::STATUS_LOCKED)
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :forbidden
+  end
+
+  def test_create_rejects_when_the_module_is_disabled
+    Project.find(1).disable_module!('gtt_fiware')
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :forbidden
+  end
+
+  # Moving an issue out of the member's reach ends the updates.
+  def test_an_issue_moved_out_of_reach_is_not_updated
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    issue.update_columns(project_id: Project.generate!(is_public: false).id)
+
+    assert_no_difference -> { issue.journals.count } do
+      assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
   end
 end

@@ -85,4 +85,32 @@ class FiwareEntitiesControllerTest < ActionController::TestCase
     end
     assert_response :not_found
   end
+
+  # Publishing a field to a broker is the administrator's choice. It does not
+  # give every user of this Redmine access to it.
+  def test_leaves_out_what_the_viewer_may_not_see
+    field = IssueCustomField.create!(name: 'Restricted', field_format: 'string', is_for_all: true,
+                                     tracker_ids: [1], visible: false, role_ids: [1])
+    CustomValue.create!(customized: @issue, custom_field: field, value: 'classified')
+    parent = Issue.find(2)
+    parent.update_columns(is_private: true)
+    @issue.update_columns(parent_id: parent.id)
+    connection = BrokerConnection.create!(name: 'B', standard: 'NGSI-LD', url: 'https://broker.example.com',
+                                          auth_mode: 'stored')
+    mapping = EmissionMapping.new(broker_connection: connection, tracker_id: 1, subtype: 'WorkOrder')
+    mapping.exposed_standard_fields = %w[parent]
+    mapping.exposed_custom_fields = { field.id => 'restrictedNote' }
+    mapping.save!
+
+    { nil => false, 1 => true }.each do |user_id, visible|
+      @request.session[:user_id] = user_id
+      with_settings plugin_redmine_gtt_fiware: INSTANCE_SETTINGS do
+        get :show, params: { id: @issue.id }
+      end
+      assert_response :success
+      entity = JSON.parse(response.body)
+      assert_equal visible, entity.key?('restrictedNote'), "custom field for #{user_id.inspect}"
+      assert_equal visible, entity.key?('parent'), "parent for #{user_id.inspect}"
+    end
+  end
 end
