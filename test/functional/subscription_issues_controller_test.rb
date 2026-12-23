@@ -724,4 +724,79 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
   ensure
     tempfile&.close!
   end
+
+  def test_one_failing_entity_does_not_lose_the_others
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, entity|
+      raise 'internal detail' if entity.id == 'urn:bad'
+
+      true
+    end
+    assert_difference 'Issue.count', 1 do
+      post_notification(entities: [entity('id' => 'urn:bad'), entity])
+    end
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)['created']
+  end
+
+  def test_create_answers_500_without_details_when_every_entity_raises
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_issue).raises('internal detail')
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :internal_server_error
+    assert_not_includes response.body, 'internal detail'
+  end
+
+  def test_create_ignores_an_entity_whose_id_is_not_a_string
+    assert_difference 'Issue.count', 1 do
+      post_notification(entities: [entity('id' => { 'a' => 1 }), entity])
+    end
+    assert_response :success
+  end
+
+  def test_create_accepts_nul_characters_in_values
+    post_notification(entities: [entity('temperature' => { 'value' => "3\u00000" })])
+    assert_response :success
+    assert_equal 'Temperature is 30', Issue.order(id: :desc).first.description
+  end
+
+  def test_create_cuts_a_subject_that_is_too_long
+    @template.update_column(:subject, '${temperature}')
+    post_notification(entities: [entity('temperature' => { 'value' => 'x' * 300 })])
+    assert_response :success
+    assert_equal 255, Issue.order(id: :desc).first.subject.length
+  end
+
+  def test_update_is_applied_again_when_the_issue_was_edited_meanwhile
+    post_notification
+    issue = Issue.order(id: :desc).first
+    edited = false
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, _entity|
+      Issue.find(issue.id).update!(subject: 'Edited by a person') unless edited
+      edited = true
+    end
+
+    assert_no_difference 'Issue.count' do
+      post_notification(entities: [entity('temperature' => { 'value' => 31 })])
+    end
+    assert_response :success
+    issue.reload
+    assert_equal 'Edited by a person', issue.subject
+    assert_equal ['Latest reading: 31'], issue.journals.map(&:notes).compact_blank
+  end
+
+  def test_a_copied_issue_does_not_take_over_the_updates
+    post_notification
+    original = Issue.order(id: :desc).first
+    copy = Issue.new.copy_from(original)
+    copy.save!
+    copy.update_columns(created_on: original.created_on + 1)
+    assert_equal original.fiware_entity, copy.fiware_entity
+
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_equal 1, original.reload.journals.count
+    assert_equal 0, copy.reload.journals.where.not(notes: [nil, '']).count
+  end
 end

@@ -63,7 +63,8 @@ hidden, the status list offers what the tracker's workflow allows for the
   existing issue instead of creating a new one.
 - **Threshold (h)**: within this window, repeated notifications for the same
   entity update the first issue (adding the notes) instead of creating
-  duplicates. `0` creates a new issue every time.
+  duplicates. `0` creates a new issue every time. A copy of the issue never
+  receives these updates, only the original does.
 - **Issue geometry**: the entity's location, a custom GeoJSON template, or
   none. New subscriptions default to the entity's location.
 - **Attachments**: URLs (with `${...}` placeholders) downloaded and attached
