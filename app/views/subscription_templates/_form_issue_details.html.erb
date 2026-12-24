@@ -53,7 +53,9 @@
   </p>
   <p class="min-width js-issue-core-field" data-field="priority_id">
     <%= content_tag :label, l(:field_priority), for: 'subscription_template_issue_priority_id' %>
-    <%= f.collection_select :issue_priority_id, @issue_priorities, :id, :name %>
+    <%# Blank after the priority was deleted: issues then get the default. %>
+    <%= f.collection_select :issue_priority_id, @issue_priorities, :id, :name,
+          include_blank: f.object.persisted? && f.object.issue_priority_id.nil? %>
   </p>
   <p class="min-width js-issue-core-field" data-field="category_id">
     <%= content_tag :label, l(:label_issue_category), for: 'subscription_template_issue_category_id' %>
@@ -91,7 +93,10 @@
 
   <p class="min-width">
     <%= content_tag :label, l(:field_subscription_template_notification_user), for: 'subscription_template_member_id' %>
-    <%= f.collection_select :member_id, @project.members, :id, :name %>
+    <%# A saved template whose member was removed or locked starts blank, so
+        saving it never picks somebody silently. %>
+    <%= f.collection_select :member_id, @project.members, :id, :name,
+          include_blank: f.object.persisted? && @project.members.exclude?(f.object.member) %>
     <em class="info"><%= l(:text_subscription_template_member_info) %></em>
   </p>
   <p><%= f.check_box :is_private %></p>
