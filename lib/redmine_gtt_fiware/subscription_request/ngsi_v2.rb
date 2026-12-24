@@ -57,6 +57,11 @@ module RedmineGttFiware
         }
       end
 
+      def remote_endpoint(notification)
+        custom = hash_or_empty(notification['httpCustom'])
+        [custom['url'], hash_or_empty(custom['headers']).find { |name, _| secret_header?(name) }&.last]
+      end
+
       def expression
         expression = {}
         if @template.expression_georel.present? &&

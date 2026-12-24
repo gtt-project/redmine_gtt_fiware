@@ -9,6 +9,7 @@ class SubscriptionTemplate < ApplicationRecord
   # notification endpoint authenticates on it alone (no Redmine API key is
   # ever embedded in a broker payload). See #58.
   WEBHOOK_SECRET_BYTES = 32
+  WEBHOOK_SECRET_PATTERN = /\A\h{#{WEBHOOK_SECRET_BYTES * 2}}\z/
 
   after_initialize :set_default_alteration_types, if: :new_record?
   after_initialize :set_default_notify_on_metadata_change, if: :new_record?

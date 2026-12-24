@@ -24,7 +24,13 @@ module RedmineGttFiware
       when Net::HTTPNotFound
         clear_subscription_id
       when Net::HTTPSuccess
-        apply_remote_status(JSON.parse(response.body))
+        subscription = JSON.parse(response.body)
+        # The stored token must not be used to read other subscriptions.
+        if @template.broker_connection.stored_auth? && !@request.created_for_template?(subscription)
+          return :subscription_not_created_here
+        end
+
+        apply_remote_status(subscription)
       else
         Rails.logger.error "FIWARE broker sync failed: #{response.code} #{response.message}"
         :subscription_sync_error

@@ -211,6 +211,7 @@ en:
   subscription_synced: "Subscription synchronized with the broker"
   subscription_sync_removed: "The subscription no longer exists on the broker; the stored subscription ID was cleared"
   subscription_template_invalid: "Not published, please edit the subscription first: %{errors}"
+  subscription_not_created_here: "This subscription on the broker was not created by this entry, so it is left unchanged. If the subscription ID is wrong, clear it in the form. Otherwise remove the subscription directly on the broker."
   subscription_sync_no_subscription: "This subscription has not been published to the broker yet"
   subscription_sync_error: "Could not query the broker to synchronize the subscription. Check the authorization token and try again."
   link_to_unpublish_hint: "Unpublish subscription to broker"

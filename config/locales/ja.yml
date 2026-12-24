@@ -177,6 +177,7 @@ ja:
   subscription_synced: "サブスクリプションをブローカーと同期しました"
   subscription_sync_removed: "サブスクリプションはブローカーに存在しないため、保存されていたサブスクリプションIDを削除しました"
   subscription_template_invalid: "公開されませんでした。先にサブスクリプションを編集してください: %{errors}"
+  subscription_not_created_here: "ブローカー上のこのサブスクリプションは、この設定から作成されたものではないため、変更しませんでした。サブスクリプションIDが誤っている場合は、フォームで消去してください。それ以外の場合は、ブローカー上で直接削除してください。"
   subscription_sync_no_subscription: "このテンプレートには同期する公開済みサブスクリプションがありません"
   subscription_sync_error: "ブローカーに接続できず、サブスクリプションを同期できませんでした。認証トークンを確認して再試行してください。"
   link_to_unpublish_hint: "ブローカーのサブスクリプションを削除"

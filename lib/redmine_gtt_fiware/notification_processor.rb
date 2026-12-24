@@ -123,10 +123,12 @@ module RedmineGttFiware
         .detect { |issue| updatable?(issue) }
     end
 
-    # An issue that was moved to another project is only updated while the
-    # member can still see it there.
+    # Only an issue that the member can see is updated. A member that may add
+    # issues but not view them still updates the ones it created, as long as they
+    # stay in the project of the subscription.
     def updatable?(issue)
-      issue.project_id == @template.project_id || issue.visible?(User.current)
+      issue.visible?(User.current) ||
+        (issue.project_id == @template.project_id && issue.author_id == User.current.id)
     end
 
     def process_create(entity)
@@ -193,20 +195,32 @@ module RedmineGttFiware
                     .uniq(&:downcase).join(' / ')
       note = I18n.t(:text_federation_status_note, org: org, status: status_text, urn: entity.id)
 
-      annotated = 0
-      Issue.where(fiware_entity: refers_to, project_id: @template.project_id).find_each do |issue|
-        # One note per state: skip when the latest federation note for this
-        # foreign work order already says the same thing. The id is untrusted
-        # payload data; unescaped, a % or _ in it would turn the LIKE pattern
-        # into a wildcard and match unrelated journals.
-        pattern = "%#{Issue.sanitize_sql_like(entity.id.to_s)}%"
-        last = issue.journals.where('notes LIKE ?', pattern).order(id: :desc).first
-        next if last && last.notes == note
-
-        issue.init_journal(User.current, note)
-        annotated += 1 if issue.save
-      end
+      issues = Issue.where(fiware_entity: refers_to, project_id: @template.project_id)
+      annotated = issues.ids.count { |id| add_federation_note(issues, id, entity, note) }
       Result.new(federated: annotated)
+    end
+
+    # Whether the note was added. An issue that somebody edits at the same time
+    # is loaded and checked once more, and does not stop the other issues.
+    def add_federation_note(issues, id, entity, note, retried: false)
+      issue = Issue.uncached { issues.find_by(id: id) }
+      return false unless issue && updatable?(issue)
+
+      # One note per state: skip when the latest federation note for this
+      # foreign work order already says the same thing. The id is untrusted
+      # payload data; unescaped, a % or _ in it would turn the LIKE pattern
+      # into a wildcard and match unrelated journals.
+      pattern = "%#{Issue.sanitize_sql_like(entity.id.to_s)}%"
+      last = issue.journals.where('notes LIKE ?', pattern).order(id: :desc).first
+      return false if last && last.notes == note
+
+      issue.init_journal(User.current, note)
+      save_unchanged(issue)
+    rescue ActiveRecord::StaleObjectError
+      return add_federation_note(issues, id, entity, note, retried: true) unless retried
+
+      @logger.warn "[FIWARE] Federation note on issue ##{id} skipped: the issue is being edited"
+      false
     end
 
     # The 4c echo guard: our own emitted work orders come back through a
@@ -227,18 +241,36 @@ module RedmineGttFiware
     end
 
     # Somebody may edit the issue while the notification is processed. The
-    # update is then applied once more, to the current version of the issue.
+    # search is then repeated, because the issue may be out of the member's reach
+    # or deleted now, and the update is applied to the current version.
     def process_update(issue, entity)
       apply_update(issue, entity)
     rescue ActiveRecord::StaleObjectError
-      apply_update(Issue.find(issue.id), entity)
+      current = Issue.uncached { find_recent_issue(entity) }
+      current ? apply_update(current, entity) : process_create(entity)
     end
 
     def apply_update(issue, entity)
       journal = issue.init_journal(User.current, render(@template.notes, entity))
       apply_updated_geometry(issue, entity, journal)
       build_attachments(issue, entity)
-      Result.new(issue: issue, created: false, saved: issue.save)
+      Result.new(issue: issue, created: false, saved: save_unchanged(issue))
+    end
+
+    # Rails compares lock_version only when the issue row itself is written.
+    # That is not the case when an update has no note, only an attachment, or
+    # when the issue was changed in the same second. The row stays locked until
+    # the update is saved. The commit is still inside Emitter.suppress.
+    def save_unchanged(issue)
+      saved = false
+      Issue.transaction do
+        stored = Issue.lock.where(id: issue.id).pick(:lock_version)
+        raise ActiveRecord::StaleObjectError.new(issue, 'update') if stored != issue.lock_version
+
+        saved = issue.save
+        raise ActiveRecord::Rollback unless saved
+      end
+      saved
     end
 
     def build_issue(entity)

@@ -4,7 +4,8 @@
 Logs every request (method, path, headers) as a JSON line to stdout, answers
 subscription POSTs with 201 + a Location header, and speaks enough CORS for a
 cross-origin browser-mode fetch (including exposing Location, which
-publish.js.erb reads). No state, no dependencies beyond the standard library.
+publish.js.erb reads). GET returns a published subscription. State is kept in
+memory only, no dependencies beyond the standard library.
 
 Usage (any container runtime; the port must be reachable both by the Redmine
 server for stored/relayed mode and by the operator's browser for browser mode):
@@ -27,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 class Handler(BaseHTTPRequestHandler):
     counter = 0
+    subscriptions = {}
 
     def _cors(self):
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -58,9 +60,15 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', 0))
         except (TypeError, ValueError):
             length = 0
-        self.rfile.read(length)
+        body = self.rfile.read(length)
         self._log()
         Handler.counter += 1
+        try:
+            subscription = json.loads(body)
+        except ValueError:
+            subscription = {}
+        if isinstance(subscription, dict):
+            Handler.subscriptions['fake-sub-%d' % Handler.counter] = subscription
         self.send_response(201)
         self._cors()
         self.send_header('Location', '/v2/subscriptions/fake-sub-%d' % Handler.counter)
@@ -68,14 +76,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         self._log()
+        Handler.subscriptions.pop(self.path.split('/')[-1], None)
         self.send_response(204)
         self._cors()
         self.end_headers()
 
     def do_GET(self):
         self._log()
-        body = json.dumps({'status': 'active'}).encode()
-        self.send_response(200)
+        # The plugin compares the subscription with what it published.
+        subscription = Handler.subscriptions.get(self.path.split('/')[-1])
+        body = json.dumps({**(subscription or {}), 'status': 'active'}).encode()
+        self.send_response(404 if subscription is None else 200)
         self._cors()
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

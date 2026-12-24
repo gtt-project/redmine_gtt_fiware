@@ -227,6 +227,26 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     @template
   end
 
+  # What a broker answers for a subscription that the given template published.
+  def remote_subscription(template = @template, attributes = {})
+    base_url = "#{Setting.protocol}://#{Setting.host_name}"
+    payload = JSON.parse(RedmineGttFiware::SubscriptionRequest.build(template, base_url: base_url).to_json)
+    payload.merge('id' => template.subscription_id, 'status' => 'active').merge(attributes)
+  end
+
+  # Answers GET with the subscription and DELETE with the given response, and
+  # returns the list of the requests that were sent.
+  def stub_unpublish(delete_response, subscription: remote_subscription)
+    sent = []
+    http = Net::HTTP.any_instance
+    record = ->(req) { sent << req unless sent.include?(req) }
+    http.stubs(:request).with { |req| req.is_a?(Net::HTTP::Get) && record.(req).then { true } }
+        .returns(broker_json_response(subscription))
+    http.stubs(:request).with { |req| req.is_a?(Net::HTTP::Delete) && record.(req).then { true } }
+        .returns(delete_response)
+    sent
+  end
+
   def error_message_header
     response.headers['X-Redmine-Message']
   end
@@ -266,11 +286,11 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
 
   def test_unpublish_server_side_clears_the_id_on_204
     stored_template.update_column(:subscription_id, 'sub-gone')
-    no_content = Net::HTTPNoContent.new('1.1', '204', 'No Content')
-    Net::HTTP.any_instance.stubs(:request).returns(no_content)
+    sent = stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'))
 
     post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
     assert_response :success
+    assert_equal %w[GET DELETE], sent.map(&:method)
     assert_equal I18n.t(:subscription_unpublished), error_message_header
     assert_nil @template.reload.subscription_id
   end
@@ -279,7 +299,7 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     stored_template.update_column(:subscription_id, 'sub-stays')
     error = Net::HTTPInternalServerError.new('1.1', '500', 'Internal Server Error')
     error.stubs(:body).returns('boom')
-    Net::HTTP.any_instance.stubs(:request).returns(error)
+    stub_unpublish(error)
 
     post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
     assert_response :success
@@ -295,6 +315,7 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_equal I18n.t(:general_action_error), error_message_header
 
     @template.update_column(:subscription_id, 'sub-stays')
+    stub_unpublish(Net::HTTPMovedPermanently.new('1.1', '301', 'Moved'))
     post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
     assert_equal I18n.t(:general_action_error), error_message_header
     assert_equal 'sub-stays', @template.reload.subscription_id
@@ -304,11 +325,83 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     stored_template
     [Net::HTTPOK.new('1.1', '200', 'OK'), Net::HTTPNotFound.new('1.1', '404', 'Not Found')].each do |answer|
       @template.update_column(:subscription_id, 'sub-gone')
-      Net::HTTP.any_instance.stubs(:request).returns(answer)
+      stub_unpublish(answer)
       post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
       assert_equal I18n.t(:subscription_unpublished), error_message_header
       assert_nil @template.reload.subscription_id
     end
+  end
+
+  # The id can be entered by hand. The stored token must not remove a
+  # subscription of somebody else.
+  def test_unpublish_with_the_stored_token_leaves_foreign_subscriptions_alone
+    stored_template.update_column(:subscription_id, 'sub-foreign')
+    foreign = remote_subscription
+    foreign['notification']['httpCustom'] = {
+      'url' => 'https://other.example.com/notify',
+      'headers' => { 'X-Gtt-Webhook-Secret' => 'a' * 64 }
+    }
+    same_url = remote_subscription
+    same_url['notification']['httpCustom']['headers']['X-Gtt-Webhook-Secret'] = 'b' * 64
+    [foreign, same_url, {}, [], nil, { 'notification' => 'x' }, { 'notification' => { 'http' => { 'url' => 'https://x.test' } } }].each do |answer|
+      sent = stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'), subscription: answer)
+      post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+      assert_equal I18n.t(:subscription_not_created_here), error_message_header
+      assert_equal ['GET'], sent.map(&:method)
+      assert_equal 'sub-foreign', @template.reload.subscription_id
+    end
+  end
+
+  # After a change of the host name the secret still proves the origin.
+  def test_unpublish_accepts_the_secret_or_the_callback_url
+    stored_template
+    renamed = remote_subscription
+    renamed['notification']['httpCustom']['url'] = 'https://old-name.example.com/notification'
+    renamed['notification']['httpCustom']['headers'].transform_keys!(&:downcase)
+    masked = remote_subscription
+    masked['notification']['httpCustom'].delete('headers')
+    starred = remote_subscription
+    starred['notification']['httpCustom']['headers']['X-Gtt-Webhook-Secret'] = '*****'
+    [renamed, masked, starred].each do |answer|
+      @template.update_column(:subscription_id, 'sub-own')
+      stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'), subscription: answer)
+      post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+      assert_equal I18n.t(:subscription_unpublished), error_message_header
+      assert_nil @template.reload.subscription_id
+    end
+  end
+
+  def test_unpublish_of_a_missing_subscription_sends_no_delete
+    stored_template.update_column(:subscription_id, 'sub-gone')
+    sent = []
+    Net::HTTP.any_instance.stubs(:request).with { |req| sent |= [req] }
+             .returns(Net::HTTPNotFound.new('1.1', '404', 'Not Found'))
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:subscription_unpublished), error_message_header
+    assert_equal ['GET'], sent.map(&:method)
+    assert_nil @template.reload.subscription_id
+  end
+
+  def test_unpublish_reports_a_token_that_may_not_read
+    stored_template.update_column(:subscription_id, 'sub-stays')
+    sent = []
+    Net::HTTP.any_instance.stubs(:request).with { |req| sent |= [req] }
+             .returns(Net::HTTPForbidden.new('1.1', '403', 'Forbidden'))
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:subscription_sync_error), error_message_header
+    assert_equal ['GET'], sent.map(&:method)
+    assert_equal 'sub-stays', @template.reload.subscription_id
+  end
+
+  # In this mode the token belongs to the user, so the broker decides.
+  def test_unpublish_with_the_token_of_the_user_does_not_ask_first
+    stored_template.update_column(:subscription_id, 'sub-1')
+    @template.broker_connection.update!(auth_mode: 'proxied')
+    sent = stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'))
+    @request.headers['HTTP_FIWARE_BROKER_AUTH_TOKEN'] = 'user-token'
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal ['DELETE'], sent.map(&:method)
+    assert_nil @template.reload.subscription_id
   end
 
   def test_unpublish_without_a_subscription_does_not_call_the_broker
@@ -322,7 +415,7 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
   # still be removable, but no new one may be created.
   def test_an_invalid_template_can_be_unpublished_but_not_published
     stored_template.update_columns(subscription_id: 'sub-gone', description: '')
-    Net::HTTP.any_instance.stubs(:request).returns(Net::HTTPNoContent.new('1.1', '204', 'No Content'))
+    stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'))
     post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
     assert_equal I18n.t(:subscription_unpublished), error_message_header
     assert_nil @template.reload.subscription_id
@@ -940,13 +1033,24 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     @template.update_columns(broker_connection_id: stored_connection.id, subscription_id: 'sub-1')
 
     captured_request = nil
-    response = broker_json_response('status' => 'active')
-    Net::HTTP.any_instance.stubs(:request).with { |req| captured_request = req }.returns(response)
+    answer = broker_json_response(remote_subscription(@template.reload))
+    Net::HTTP.any_instance.stubs(:request).with { |req| captured_request = req }.returns(answer)
 
     post :sync, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
     assert_response :success
     assert_equal 'Bearer sync-secret', captured_request['Authorization']
     assert_not_includes response.body, 'sync-secret'
+    assert_includes response.body, I18n.t(:subscription_synced)
+  end
+
+  def test_sync_with_the_stored_token_ignores_foreign_subscriptions
+    stored_template.update_columns(subscription_id: 'sub-foreign', status: 'active')
+    stub_broker_get(broker_json_response('status' => 'inactive'))
+
+    post :sync, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+    assert_equal 'active', @template.reload.status
+    assert_equal 'sub-foreign', @template.subscription_id
+    assert_includes response.body, I18n.t(:subscription_not_created_here)
   end
 
   # State-changing endpoints must not be reachable via GET.

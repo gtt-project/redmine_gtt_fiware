@@ -510,6 +510,18 @@ class SubscriptionTemplatesController < ApplicationController
                    body: @json_payload, content_type: @subscription_request.content_type
                  )
                when 'unpublish'
+                 # With a token that the user does not have, only a subscription
+                 # created for this template may be removed.
+                 if connection.stored_auth?
+                   remote = remote_subscription_state(connection)
+                   return false if remote == :refused
+
+                   if remote == :gone
+                     @subscription_template.clear_subscription_id!
+                     return true
+                   end
+                 end
+
                  RedmineGttFiware::BrokerHttp.request(
                    :delete, @broker_url, connection: connection, token: @fiware_broker_auth_token
                  )
@@ -540,6 +552,25 @@ class SubscriptionTemplatesController < ApplicationController
     Rails.logger.error e.backtrace.join("\n")
     @error_message = l(:general_action_error)
     false
+  end
+
+  # Asks the broker for the subscription, because its id can be entered by
+  # hand. Returns :own, :gone or :refused; the last one sets the error message.
+  def remote_subscription_state(connection)
+    response = RedmineGttFiware::BrokerHttp.request(
+      :get, @broker_url, connection: connection, token: @fiware_broker_auth_token
+    )
+    return :gone if response.is_a?(Net::HTTPNotFound)
+
+    if !response.is_a?(Net::HTTPSuccess)
+      Rails.logger.error "FIWARE Broker error: the subscription could not be read before removing it: #{response.code}"
+      @error_message = l(:subscription_sync_error)
+    elsif @subscription_request.created_for_template?(JSON.parse(response.body))
+      return :own
+    else
+      @error_message = l(:subscription_not_created_here)
+    end
+    :refused
   end
 
   # The subscription is live on the broker at this point; failing to store its

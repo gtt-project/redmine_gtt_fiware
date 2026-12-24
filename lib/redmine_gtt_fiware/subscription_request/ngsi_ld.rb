@@ -67,6 +67,12 @@ module RedmineGttFiware
         }
       end
 
+      def remote_endpoint(notification)
+        endpoint = hash_or_empty(notification['endpoint'])
+        info = Array.wrap(endpoint['receiverInfo']).map { |pair| hash_or_empty(pair) }
+        [endpoint['uri'], info.find { |pair| secret_header?(pair['key']) }&.fetch('value', nil)]
+      end
+
       # The stored geo filter uses NGSIv2 syntax (the form and the Area
       # picker write it, and it predates LD support): georel `coveredBy`,
       # near modifiers with `:`, and coordinates as "lat,lon;lat,lon" pairs.

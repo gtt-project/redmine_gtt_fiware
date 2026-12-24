@@ -85,7 +85,9 @@ hidden, the status list offers what the tracker's workflow allows for the
 - **Create issues as** (required): the member the issues are authored as. It
   decides the author, the permissions the issue is created with, and the
   workflow statuses offered above, so use a dedicated user with just the
-  needed permissions, not an administrator.
+  needed permissions, not an administrator. A later notification for the same
+  entity updates an issue only when this member can see it, or created it and
+  it is still in the project. Otherwise a new issue is created.
 
 ## Subscription options
 
@@ -98,7 +100,12 @@ hidden, the status list offers what the tracker's workflow allows for the
 - **Federation** and **Federation watch**: see [Federation](federation.md).
 - **Throttling (s)**: overrides the connection's throttling.
 - **Subscription ID**: set automatically when publishing; shown for
-  reference. It can belong to one subscription template only.
+  reference. It can belong to one subscription template only. With a token
+  stored on the connection, *Synchronize* and *Unpublish* only work on a
+  subscription that was published from this template: Redmine asks the broker
+  for it first and compares the webhook secret, or the callback URL when the
+  broker does not show the secret. The token needs permission to read
+  subscriptions.
 
 ## Publishing
 

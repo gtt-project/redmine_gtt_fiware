@@ -45,7 +45,9 @@ watch*, set the entity filter to type `Task` and the watched attributes to
 vocabulary's context (`https://datamodels.jp/context/task/v1.jsonld`), in
 which the work orders that instances emit as `Issue` are named `Task`. The
 subscription's own entities never trigger notes (they are recognized by the
-instance identifier in their ids), and an unchanged status is not repeated.
+instance identifier in their ids), and an unchanged status is not repeated. A
+note is only added to issues that the member of the subscription can see or
+created.
 
 ## Notes
 

@@ -324,6 +324,51 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_equal 0, JSON.parse(response.body)['federated']
   end
 
+  # Runs the block before the first save of an update.
+  def before_the_first_save
+    done = false
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:updatable?).with do |issue|
+      yield issue unless done
+      done = true
+    end.returns(true)
+  end
+
+  def test_watch_goes_on_when_an_issue_changes_meanwhile
+    watch_setup
+    other = Issue.find(2)
+    other.update_columns(fiware_entity: 'urn:ngsi-ld:RoadDamage:001', project_id: @template.project_id)
+    changed = nil
+    before_the_first_save do |issue|
+      changed = issue.id
+      Issue.where(id: issue.id).update_all(['project_id = 2, lock_version = lock_version + 1'])
+    end
+    post_notification(entities: [foreign_work_order])
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)['federated']
+    assert_equal 0, Issue.find(changed).journals.where('notes LIKE ?', '%nexco-east%').count
+    left = ([@local_issue.id, other.id] - [changed]).first
+    assert_equal 1, Issue.find(left).journals.where('notes LIKE ?', '%nexco-east%').count
+  end
+
+  def test_watch_tries_an_edited_issue_again
+    watch_setup
+    before_the_first_save { |issue| Issue.where(id: issue.id).update_all('lock_version = lock_version + 1') }
+    post_notification(entities: [foreign_work_order])
+    assert_equal 1, JSON.parse(response.body)['federated']
+    assert_includes @local_issue.journals.reload.last.notes, 'nexco-east'
+  end
+
+  def test_watch_leaves_issues_alone_that_the_member_cannot_see
+    watch_setup
+    @local_issue.update_columns(is_private: true, author_id: 3, assigned_to_id: nil)
+    Role.find(1).update!(issues_visibility: 'default')
+    assert_no_difference 'Journal.count' do
+      post_notification(entities: [foreign_work_order])
+    end
+    assert_response :success
+    assert_equal 0, JSON.parse(response.body)['federated']
+  end
+
   # The 4c echo guard: our own emitted work orders come back through a watch
   # subscription on the same tenant and must be ignored.
   def test_watch_ignores_own_emissions
@@ -835,6 +880,106 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
 
     assert_no_difference -> { issue.journals.count } do
       assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
+  end
+
+  # Runs the block once, while the next notification is processed.
+  def during_the_next_update
+    done = false
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, _entity|
+      yield unless done
+      done = true
+    end
+  end
+
+  # The same when the move happens while the notification is processed.
+  def test_an_issue_moved_out_of_reach_meanwhile_is_not_updated
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    target = Project.generate!(is_public: false)
+    during_the_next_update do
+      Issue.where(id: issue.id).update_all(['project_id = ?, lock_version = lock_version + 1', target.id])
+    end
+
+    assert_no_difference -> { issue.journals.count } do
+      assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
+    assert_response :success
+  end
+
+  # Without a note the issue row is not written, so Rails does not notice the
+  # change by itself.
+  def test_an_attachment_is_not_added_to_an_issue_moved_meanwhile
+    set_tmp_attachments_directory
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    @template.update!(notes: '', attachments_string: '[{"url": "https://files.example.com/a.txt", "filename": "a.txt"}]')
+    target = Project.generate!(is_public: false)
+    moved = false
+    fetcher = Object.new
+    fetcher.define_singleton_method(:fetch) do |_url|
+      Issue.where(id: issue.id).update_all(['project_id = ?, lock_version = lock_version + 1', target.id]) unless moved
+      moved = true
+      file = Tempfile.new('fiware')
+      file.write('x')
+      file.rewind
+      RedmineGttFiware::AttachmentFetcher::Result.new(tempfile: file, content_type: 'text/plain')
+    end
+    RedmineGttFiware::AttachmentFetcher.stubs(:for_template).returns(fetcher)
+
+    assert_difference 'Issue.count', 1 do
+      post_notification
+    end
+    assert_response :success
+    assert_equal 0, Attachment.where(container_type: 'Issue', container_id: issue.id).count
+    assert_equal ['a.txt'], Issue.order(:id).last.attachments.map(&:filename)
+  end
+
+  def test_an_issue_deleted_meanwhile_is_created_again
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    during_the_next_update { Issue.find(issue.id).destroy }
+
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :success
+    assert_not Issue.exists?(issue.id)
+    assert_equal issue.fiware_entity, Issue.order(:id).last.fiware_entity
+  end
+
+  # The member of a subscription can be changed later. A private issue that the
+  # new one cannot see is left alone.
+  def test_a_private_issue_the_member_cannot_see_is_not_updated
+    post_notification
+    issue = Issue.order(:id).last
+    issue.update_columns(is_private: true, author_id: 3)
+    Role.find(1).update!(issues_visibility: 'default')
+
+    assert_no_difference -> { issue.journals.count } do
+      assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
+  end
+
+  # A role made for incoming data may have no permission to view issues.
+  def test_a_member_without_view_permission_updates_its_own_issues
+    Role.find(1).remove_permission!(:view_issues)
+    @template.update_columns(is_private: true)
+    post_notification
+    issue = Issue.order(:id).last
+    assert_equal 2, issue.author_id
+
+    assert_no_difference 'Issue.count' do
+      assert_difference -> { issue.journals.count }, 1 do
         post_notification
       end
     end

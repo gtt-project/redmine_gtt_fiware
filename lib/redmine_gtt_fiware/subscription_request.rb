@@ -40,6 +40,17 @@ module RedmineGttFiware
       "#{api_base}/entities"
     end
 
+    # Whether a subscription read from the broker was created for this template.
+    # The webhook secret decides. Only when the broker leaves it out of its
+    # answer or masks it, the callback URL is compared instead. That URL alone is
+    # weaker: two Redmine instances may use the same host name setting.
+    def created_for_template?(subscription)
+      url, secret = remote_endpoint(hash_or_empty(hash_or_empty(subscription)['notification']))
+      return @template.valid_webhook_secret?(secret) if secret.to_s.match?(SubscriptionTemplate::WEBHOOK_SECRET_PATTERN)
+
+      url == callback_url
+    end
+
     def to_json(*_args)
       JSON.generate(payload)
     end
@@ -77,6 +88,22 @@ module RedmineGttFiware
     # Subclasses implement this.
     def payload
       raise NotImplementedError
+    end
+
+    # The callback URL and the webhook secret in the notification part of a
+    # subscription read from the broker. Subclasses implement this.
+    def remote_endpoint(_notification)
+      raise NotImplementedError
+    end
+
+    # The answer of a broker may have any structure.
+    def hash_or_empty(value)
+      value.is_a?(Hash) ? value : {}
+    end
+
+    # Header names are not case sensitive, so a broker may change their case.
+    def secret_header?(name)
+      name.to_s.casecmp?(WEBHOOK_SECRET_HEADER)
     end
 
     # Both standards want subscription expiry as an ISO 8601 UTC timestamp
