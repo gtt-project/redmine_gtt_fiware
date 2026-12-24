@@ -1,7 +1,7 @@
 # Derived index of threat-model.md; the prose is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_fiware
-prose_version: threat-model.md@sha256:dbbe908186fbf461900886bf5785dfa0eab10f073d0f0a951aff399613bad31c
+prose_version: threat-model.md@sha256:92ce00e4597790d318761da74af3677f351a5df9b03f02233c4977d2d316997b
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1496,7 +1496,7 @@ build_flags:
     kind: documented
     source: doc/subscription_template.md, Publishing and Subscription options
   x-note: callback URLs and the context document are built from it; with a stored token and a broker that hides
-    the webhook secret, Unpublish and Synchronize work only while they are unchanged
+    the webhook secret, Unpublish and Synchronize work only while they are filled in and unchanged
 - name: plain-http-broker
   default: allowed
   security_relevant: false
@@ -1571,15 +1571,17 @@ properties_claimed:
   conditions: 'a notification, also one of a federation watch, updates an existing issue only when the configured
     member can see it, or is its author and it is still in the project of the subscription (lib/redmine_gtt_fiware/notification_processor.rb:129);
     when somebody edits, moves or deletes the issue during the update, this is noticed and checked once more, and
-    the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:264). The check
-    is about seeing the issue; the member needs no permission to edit it. Voided by: a role or membership that changes
-    while the notification is processed; nothing in configuration'
+    the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:275). The note
+    about other organizations on a new issue follows the same rule. The check is about seeing the issue; the member
+    needs no permission to edit it. Voided by: a role or membership that changes while the notification is processed;
+    nothing in configuration'
   violation_symptoms:
   - x-privilege-escalation
   provenance:
     kind: documented
-    source: doc/subscription_template.md, Issue details; doc/federation.md, Status updates from other organizations;
-      lib/redmine_gtt_fiware/notification_processor.rb updatable? and save_unchanged comments
+    source: doc/subscription_template.md, Issue details; doc/federation.md, Awareness when an issue is created and
+      Status updates from other organizations; lib/redmine_gtt_fiware/notification_processor.rb updatable?, add_sibling_note
+      and save_unchanged comments
 - id: one-issue-inside-the-window
   kind: integrity
   components:
@@ -1680,11 +1682,11 @@ properties_claimed:
   - subscription-management
   tier: security-critical
   conditions: 'with a token stored on the connection, Unpublish and Synchronize read the subscription from the broker
-    first and go on only when it was published from this template; the webhook secret decides, or the callback URL
-    when the broker does not show the secret (lib/redmine_gtt_fiware/subscription_request.rb:47). Both actions still
-    tell whether an id exists on the broker. Voided by: a second Redmine that runs on a copy of this database; a
-    subscription whose secret the broker does not show, or that has none, when another Redmine published it with
-    the same callback URL (same host name and protocol, same template number)'
+    first and go on only when it was published from this template; the webhook secret decides, or, when the broker
+    does not show the secret and the Redmine host name setting is filled in, the callback URL (lib/redmine_gtt_fiware/subscription_request.rb:49).
+    Both actions still tell whether an id exists on the broker. Voided by: a second Redmine that runs on a copy
+    of this database; a subscription whose secret the broker does not show, or that has none, when another Redmine
+    published it with the same callback URL (same host name and protocol, same template number)'
   violation_symptoms:
   - x-cross-project-reference
   provenance:
