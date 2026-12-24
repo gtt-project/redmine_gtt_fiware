@@ -123,10 +123,12 @@ module RedmineGttFiware
         .detect { |issue| updatable?(issue) }
     end
 
-    # An issue that was moved to another project is only updated while the
-    # member can still see it there.
+    # Only an issue that the member can see is updated. A member that may add
+    # issues but not view them still updates the ones it created, as long as they
+    # stay in the project of the subscription.
     def updatable?(issue)
-      issue.project_id == @template.project_id || issue.visible?(User.current)
+      issue.visible?(User.current) ||
+        (issue.project_id == @template.project_id && issue.author_id == User.current.id)
     end
 
     def process_create(entity)
@@ -202,6 +204,7 @@ module RedmineGttFiware
         pattern = "%#{Issue.sanitize_sql_like(entity.id.to_s)}%"
         last = issue.journals.where('notes LIKE ?', pattern).order(id: :desc).first
         next if last && last.notes == note
+        next unless updatable?(issue)
 
         issue.init_journal(User.current, note)
         annotated += 1 if issue.save

@@ -42,6 +42,38 @@ class SubscriptionRequestTest < ActiveSupport::TestCase
     JSON.parse(build(standard, overrides).to_json)
   end
 
+  # --- origin of a subscription read from the broker ------------------------
+
+  def test_a_published_subscription_is_recognized
+    %w[NGSIv2 NGSI-LD].each do |standard|
+      assert build(standard).created_for_template?(payload(standard)), standard
+    end
+  end
+
+  def test_ngsi_ld_accepts_the_secret_or_the_callback_url
+    renamed = payload('NGSI-LD')
+    renamed['notification']['endpoint']['uri'] = 'https://old-name.example.com/notification'
+    assert build('NGSI-LD').created_for_template?(renamed)
+
+    masked = payload('NGSI-LD')
+    masked['notification']['endpoint'].delete('receiverInfo')
+    assert build('NGSI-LD').created_for_template?(masked)
+  end
+
+  def test_other_subscriptions_are_not_recognized
+    foreign = payload('NGSI-LD')
+    foreign['notification']['endpoint'] = {
+      'uri' => 'https://other.example.com/notify',
+      'receiverInfo' => [{ 'key' => 'X-Gtt-Webhook-Secret', 'value' => 'other' }]
+    }
+    odd = [nil, [], 'text', {}, { 'notification' => [] }, { 'notification' => { 'endpoint' => 'x' } },
+           { 'notification' => { 'endpoint' => { 'receiverInfo' => ['x', { 'key' => 1 }] } } }]
+    [foreign, *odd].each do |answer|
+      assert_not build('NGSI-LD').created_for_template?(answer), answer.inspect
+      assert_not build('NGSIv2').created_for_template?(answer), answer.inspect
+    end
+  end
+
   # --- factory / URLs -------------------------------------------------------
 
   def test_build_selects_the_ngsi_v2_builder

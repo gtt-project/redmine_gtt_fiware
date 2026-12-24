@@ -510,6 +510,8 @@ class SubscriptionTemplatesController < ApplicationController
                    body: @json_payload, content_type: @subscription_request.content_type
                  )
                when 'unpublish'
+                 return false unless removable_with_stored_token?(connection)
+
                  RedmineGttFiware::BrokerHttp.request(
                    :delete, @broker_url, connection: connection, token: @fiware_broker_auth_token
                  )
@@ -539,6 +541,29 @@ class SubscriptionTemplatesController < ApplicationController
     Rails.logger.error "Error handling FIWARE action: #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
     @error_message = l(:general_action_error)
+    false
+  end
+
+  # The id of the subscription can be entered by hand. With a token that the
+  # user does not have, only a subscription created for this template may be
+  # removed, so the broker is asked for it first.
+  def removable_with_stored_token?(connection)
+    return true unless connection.stored_auth?
+
+    response = RedmineGttFiware::BrokerHttp.request(
+      :get, @broker_url, connection: connection, token: @fiware_broker_auth_token
+    )
+    # Already gone: the DELETE that follows is answered with 404 as well.
+    return true if response.is_a?(Net::HTTPNotFound)
+
+    if !response.is_a?(Net::HTTPSuccess)
+      Rails.logger.error "FIWARE Broker error: #{response.code} #{response.message}"
+      @error_message = l(:general_action_error)
+    elsif @subscription_request.created_for_template?(JSON.parse(response.body))
+      return true
+    else
+      @error_message = l(:subscription_not_created_here)
+    end
     false
   end
 

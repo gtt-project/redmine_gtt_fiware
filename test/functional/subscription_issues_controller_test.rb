@@ -324,6 +324,17 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_equal 0, JSON.parse(response.body)['federated']
   end
 
+  def test_watch_leaves_issues_alone_that_the_member_cannot_see
+    watch_setup
+    @local_issue.update_columns(is_private: true, author_id: 3, assigned_to_id: nil)
+    Role.find(1).update!(issues_visibility: 'default')
+    assert_no_difference 'Journal.count' do
+      post_notification(entities: [foreign_work_order])
+    end
+    assert_response :success
+    assert_equal 0, JSON.parse(response.body)['federated']
+  end
+
   # The 4c echo guard: our own emitted work orders come back through a watch
   # subscription on the same tenant and must be ignored.
   def test_watch_ignores_own_emissions
@@ -879,5 +890,35 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_response :success
     assert_not Issue.exists?(issue.id)
     assert_equal issue.fiware_entity, Issue.order(:id).last.fiware_entity
+  end
+
+  # The member of a subscription can be changed later. A private issue that the
+  # new one cannot see is left alone.
+  def test_a_private_issue_the_member_cannot_see_is_not_updated
+    post_notification
+    issue = Issue.order(:id).last
+    issue.update_columns(is_private: true, author_id: 3)
+    Role.find(1).update!(issues_visibility: 'default')
+
+    assert_no_difference -> { issue.journals.count } do
+      assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
+  end
+
+  # A role made for incoming data may have no permission to view issues.
+  def test_a_member_without_view_permission_updates_its_own_issues
+    Role.find(1).remove_permission!(:view_issues)
+    @template.update_columns(is_private: true)
+    post_notification
+    issue = Issue.order(:id).last
+    assert_equal 2, issue.author_id
+
+    assert_no_difference 'Issue.count' do
+      assert_difference -> { issue.journals.count }, 1 do
+        post_notification
+      end
+    end
   end
 end
