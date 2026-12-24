@@ -589,6 +589,7 @@ class EmitterTest < ActiveSupport::TestCase
   end
 
   def test_deleting_the_project_withdraws_its_issues
+    keep_attachment_files
     with_emission do
       requests = stub_broker(created_response)
       ids = @project.issues.where(tracker_id: 1).pluck(:id)
@@ -596,6 +597,12 @@ class EmitterTest < ActiveSupport::TestCase
       Project.find(@project.id).destroy
       assert_empty ids.map { |id| entity_path(Issue.new.tap { |i| i.id = id }) } - withdrawals(requests)
     end
+  end
+
+  # A plugin that stores files elsewhere would send its own requests to the
+  # stubbed Net::HTTP.
+  def keep_attachment_files
+    Attachment.any_instance.stubs(:delete_from_disk)
   end
 
   def posts(requests)
@@ -616,6 +623,7 @@ class EmitterTest < ActiveSupport::TestCase
   end
 
   def test_deleting_a_project_with_subtasks_publishes_nothing
+    keep_attachment_files
     with_emission do
       *children, parent = subtasks_before_parent
       requests = stub_broker(created_response)
@@ -650,6 +658,7 @@ class EmitterTest < ActiveSupport::TestCase
   end
 
   def test_deleting_a_project_without_emission_causes_no_request
+    keep_attachment_files
     with_emission do
       subtasks_before_parent
       Project.find(@project.id).disable_module!(:gtt_fiware_emission)
