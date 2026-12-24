@@ -43,12 +43,14 @@ module RedmineGttFiware
     # Whether a subscription read from the broker was created for this template.
     # The webhook secret decides. Only when the broker leaves it out of its
     # answer or masks it, the callback URL is compared instead. That URL alone is
-    # weaker: two Redmine instances may use the same host name setting.
+    # weaker: two Redmine instances may use the same host name setting. Without
+    # that setting the URL follows the request, so the user could choose it, and
+    # it proves nothing.
     def created_for_template?(subscription)
       url, secret = remote_endpoint(hash_or_empty(hash_or_empty(subscription)['notification']))
       return @template.valid_webhook_secret?(secret) if secret.to_s.match?(SubscriptionTemplate::WEBHOOK_SECRET_PATTERN)
 
-      url == callback_url
+      Setting.host_name.present? && url == callback_url
     end
 
     def to_json(*_args)

@@ -152,7 +152,8 @@ module RedmineGttFiware
     # description: template output stays clean and the annotation carries its
     # own timestamp. reload first: geometry/journal callbacks touch the row
     # right after create, so a second save on the stale in-memory object
-    # would raise StaleObjectError.
+    # would raise StaleObjectError. The issue may have been moved or edited since
+    # it was created, so the same rules as for an update apply.
     def annotate_with_siblings(issue, siblings)
       lines = siblings.map do |s|
         detail = [s.subtype, s.status_label || s.status].compact.join(', ')
@@ -160,8 +161,10 @@ module RedmineGttFiware
         "* #{s.org} (#{detail}): #{link}"
       end
       issue.reload
+      return unless updatable?(issue)
+
       issue.init_journal(User.current, "#{I18n.t(:text_federation_siblings_note)}\n\n#{lines.join("\n")}")
-      unless issue.save
+      unless save_unchanged(issue)
         @logger.warn "[FIWARE] Sibling note on issue ##{issue.id} could not be saved: " \
                      "#{issue.errors.full_messages.join(', ')}"
       end
