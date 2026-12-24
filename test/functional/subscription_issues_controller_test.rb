@@ -223,18 +223,18 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
   end
 
   # Creates an issue with the annotate policy. The block gets the new issue
-  # once, before or after the given step of adding the note.
-  def annotate_while(step, after: false)
+  # before or after the given step of adding the note.
+  def annotate_while(step, after: false, once: true)
     use_ld_connection
     @template.update_column(:federation_policy, 'annotate')
     RedmineGttFiware::FederationSiblings.any_instance.stubs(:for_entity).returns([sibling])
     processor = RedmineGttFiware::NotificationProcessor.new(@template, logger: Rails.logger)
     called = false
     processor.define_singleton_method(step) do |issue, *args|
-      first = !called
+      run = !(called && once)
       called = true
-      yield issue if first && !after
-      super(issue, *args).tap { yield issue if first && after }
+      yield issue if run && !after
+      super(issue, *args).tap { yield issue if run && after }
     end
     RedmineGttFiware::NotificationProcessor.stubs(:new).returns(processor)
     assert_difference('Issue.count', 1) { post_notification }
@@ -249,6 +249,7 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
 
   def test_no_sibling_note_on_an_issue_moved_right_after_its_creation
     issue = annotate_while(:annotate_with_siblings) { |created| move_out_of_reach(created) }
+    assert_not_equal @template.project_id, issue.project_id
     assert_empty issue.journals
   end
 
@@ -256,6 +257,7 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
   def test_no_sibling_note_on_an_issue_moved_after_the_check
     freeze_time
     issue = annotate_while(:updatable?, after: true) { |created| move_out_of_reach(created) }
+    assert_not_equal @template.project_id, issue.project_id
     assert_empty issue.journals
   end
 
@@ -267,6 +269,17 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_equal 1, issue.journals.count
     assert_includes issue.journals.last.notes, 'nexco-east'
     assert_empty issue.journals.last.details
+  end
+
+  # The issue is saved, so the broker must not send the notification again.
+  def test_an_issue_that_keeps_changing_gets_no_sibling_note
+    changes = 0
+    issue = annotate_while(:updatable?, after: true, once: false) do |created|
+      changes += 1
+      Issue.where(id: created.id).update_all('lock_version = lock_version + 1')
+    end
+    assert_equal 2, changes
+    assert_empty issue.journals
   end
 
   # A member without the permission to view issues still annotates its own.

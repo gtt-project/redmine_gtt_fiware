@@ -105,8 +105,8 @@ hidden, the status list offers what the tracker's workflow allows for the
   subscription that was published from this template: Redmine asks the broker
   for it first and compares the webhook secret, or the callback URL when the
   broker does not show the secret. The URL only counts when Redmine's *Host
-  name and path* setting is filled in, and it must be the one that the
-  subscription was published with. The token needs permission to read
+  name and path* setting is filled in. This setting and *Protocol* must then be
+  the same as when the subscription was published. The token needs permission to read
   subscriptions.
 
 ## Publishing
