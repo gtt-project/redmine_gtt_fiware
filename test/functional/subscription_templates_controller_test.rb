@@ -478,6 +478,22 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
   end
 
   # A removed member must not be replaced by whoever is first in the list.
+  def test_edit_offers_a_blank_member_when_the_user_is_locked
+    @template.member.user.update_columns(status: User::STATUS_LOCKED)
+    @request.session[:user_id] = 1
+    get :edit, params: { project_id: @project.id, id: @template.id }
+    assert_response :success
+    assert_select '#subscription_template_member_id option[value=""]', 1
+    assert_select '#subscription_template_member_id option[selected]', 0
+  end
+
+  def test_edit_offers_a_blank_priority_when_the_priority_was_deleted
+    @template.update_columns(issue_priority_id: nil)
+    get :edit, params: { project_id: @project.id, id: @template.id }
+    assert_response :success
+    assert_select '#subscription_template_issue_priority_id option[value=""]', 1
+  end
+
   def test_edit_offers_a_blank_member_when_the_member_was_removed
     @template.update_columns(member_id: nil)
     get :edit, params: { project_id: @project.id, id: @template.id }
