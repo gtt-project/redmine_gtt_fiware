@@ -223,15 +223,18 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
   end
 
   # Creates an issue with the annotate policy. The block gets the new issue
-  # before or after the given step of adding the note.
+  # once, before or after the given step of adding the note.
   def annotate_while(step, after: false)
     use_ld_connection
     @template.update_column(:federation_policy, 'annotate')
     RedmineGttFiware::FederationSiblings.any_instance.stubs(:for_entity).returns([sibling])
     processor = RedmineGttFiware::NotificationProcessor.new(@template, logger: Rails.logger)
+    called = false
     processor.define_singleton_method(step) do |issue, *args|
-      yield issue unless after
-      super(issue, *args).tap { yield issue if after }
+      first = !called
+      called = true
+      yield issue if first && !after
+      super(issue, *args).tap { yield issue if first && after }
     end
     RedmineGttFiware::NotificationProcessor.stubs(:new).returns(processor)
     assert_difference('Issue.count', 1) { post_notification }
@@ -249,9 +252,21 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_empty issue.journals
   end
 
+  # In the same second Rails does not notice the move by itself.
   def test_no_sibling_note_on_an_issue_moved_after_the_check
+    freeze_time
     issue = annotate_while(:updatable?, after: true) { |created| move_out_of_reach(created) }
     assert_empty issue.journals
+  end
+
+  def test_sibling_note_is_tried_again_on_an_edited_issue
+    issue = annotate_while(:updatable?, after: true) do |created|
+      Issue.where(id: created.id).update_all("subject = 'Edited', lock_version = lock_version + 1")
+    end
+    assert_equal 'Edited', issue.subject
+    assert_equal 1, issue.journals.count
+    assert_includes issue.journals.last.notes, 'nexco-east'
+    assert_empty issue.journals.last.details
   end
 
   # A member without the permission to view issues still annotates its own.

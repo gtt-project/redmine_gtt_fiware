@@ -18,7 +18,8 @@ Each subscription has a **Federation** policy (Subscription options):
 - **Off** (default): no federation behaviour.
 - **Annotate**: the issue is created as usual, and a note lists the other
   organizations that already have a work order for the same entity, with
-  status and a link into their tracker.
+  status and a link into their tracker. The note is left out when the issue was
+  moved out of the member's reach in the meantime.
 - **Suppress**: no issue is created while another organization has an *open*
   work order for the entity. The suppression is logged; nothing appears in the
   tracker.

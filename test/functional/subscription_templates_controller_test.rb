@@ -1078,6 +1078,27 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_includes response.body, I18n.t(:subscription_not_created_here)
   end
 
+  def test_sync_does_not_compare_the_url_without_a_host_name
+    stored_template.update_columns(subscription_id: 'sub-foreign', status: 'active')
+    own = remote_subscription(@template, 'status' => 'inactive')
+    foreign = remote_subscription(@template, 'status' => 'inactive')
+    foreign['notification']['httpCustom'].delete('headers')
+    foreign['notification']['httpCustom']['url'] =
+      "http://other.example.com/fiware/subscription_template/#{@template.id}/notification"
+    @request.host = 'other.example.com'
+
+    with_settings host_name: ' ' do
+      stub_broker_get(broker_json_response(foreign))
+      post :sync, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+      assert_includes response.body, I18n.t(:subscription_not_created_here)
+      assert_equal 'active', @template.reload.status
+
+      stub_broker_get(broker_json_response(own))
+      post :sync, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+      assert_equal 'inactive', @template.reload.status
+    end
+  end
+
   # State-changing endpoints must not be reachable via GET.
   def test_publish_unpublish_and_sync_are_post_only
     %w[publish unpublish sync].each do |action|
