@@ -71,7 +71,7 @@ Feel free to contact us for [reporting problems and support](https://github.com/
 ## Security
 
 Please report vulnerabilities privately, as described in
-[SECURITY.md](SECURITY.md). A draft [threat model](threat-model.md) describes
+[SECURITY.md](SECURITY.md). The [threat model](threat-model.md) describes
 what the plugin protects and what it leaves to the operator.
 
 ## Version History

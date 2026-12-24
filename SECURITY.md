@@ -29,9 +29,6 @@ those projects.
 
 The [threat model](threat-model.md) describes which inputs the plugin does not
 trust, which protections it aims to provide, and which it leaves to the
-operator or the broker. It is a **draft**: the maintainers have not confirmed
-it yet, and its open questions are listed in section 1.18. Until then it helps
-to sort a report, but an unconfirmed statement in it is no reason to reject
-one.
+operator or the broker.
 
 If you are not sure whether something is in scope, please report it.

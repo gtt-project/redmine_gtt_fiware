@@ -6,8 +6,8 @@
   "scope_subpath": null,
   "description": "A Redmine plugin that connects Redmine to FIWARE context brokers (NGSIv2 and NGSI-LD): notifications about entities become issues or update them, and a project can publish its own issues to a broker as NGSI-LD entities.",
   "confidence": {
-    "documented": 137,
-    "inferred": 106
+    "documented": 249,
+    "inferred": 0
   },
   "components": [
     {
@@ -112,8 +112,8 @@
     {
       "item": "context-broker",
       "reason": "The broker and its access rules, including who may read or write entities and subscriptions on it.",
-      "provenance": "inferred",
-      "source": "open question Q1"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "item": "maintenance-scripts",
@@ -124,8 +124,8 @@
     {
       "item": "tests-and-ci",
       "reason": "The test suites and the GitHub workflows. They are not installed features.",
-      "provenance": "inferred",
-      "source": "open question Q1"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     }
   ],
   "trust_boundaries": [
@@ -138,7 +138,7 @@
     {
       "component": "notification-processing",
       "boundary": "entity author to Redmine issue: the message is authenticated, its content is not",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "reachable only after the webhook secret was accepted"
     },
     {
@@ -197,8 +197,8 @@
       "attacker_controllable": "yes",
       "component": "notification-endpoint",
       "caller_must_enforce": "limit body size and request rate in front of Redmine",
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "notified-entity",
@@ -206,8 +206,8 @@
       "attacker_controllable": "yes",
       "component": "notification-processing",
       "caller_must_enforce": "none: templates-are-data",
-      "provenance": "inferred",
-      "source": "open question Q6"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "notified-entity",
@@ -215,8 +215,8 @@
       "attacker_controllable": "yes",
       "component": "notification-processing",
       "caller_must_enforce": "treat text in issues created from a broker as written by a stranger",
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "notified-entity",
@@ -224,8 +224,8 @@
       "attacker_controllable": "yes",
       "component": "notification-processing",
       "caller_must_enforce": "run a supported release of redmine_gtt, which converts the geometry",
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "notified-entity",
@@ -233,8 +233,8 @@
       "attacker_controllable": "yes",
       "component": "notification-processing",
       "caller_must_enforce": "treat text in issues created from a broker as written by a stranger",
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "notified-entity",
@@ -278,8 +278,8 @@
       "attacker_controllable": "yes",
       "component": "attachment-download",
       "caller_must_enforce": "treat text in issues created from a broker as written by a stranger",
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "attachment-specification",
@@ -314,8 +314,8 @@
       "attacker_controllable": "yes",
       "component": "subscription-management",
       "caller_must_enforce": "none: templates-are-data",
-      "provenance": "inferred",
-      "source": "open question Q6"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "subscription-form-and-rest-api",
@@ -341,8 +341,8 @@
       "attacker_controllable": "no",
       "component": "subscription-management",
       "caller_must_enforce": "serve Redmine over https, because a relayed token passes through it",
-      "provenance": "inferred",
-      "source": "open question Q5"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "subscription-form-and-rest-api",
@@ -350,8 +350,8 @@
       "attacker_controllable": "no",
       "component": "subscription-management",
       "caller_must_enforce": "grant Manage Subscriptions only to people you trust with the connections and the members of the project",
-      "provenance": "inferred",
-      "source": "open question Q2"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "registration-callback",
@@ -386,8 +386,8 @@
       "attacker_controllable": "yes",
       "component": "subscription-management",
       "caller_must_enforce": "configure only brokers you trust to answer in reasonable size and time",
-      "provenance": "inferred",
-      "source": "open question Q4"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "connection-form",
@@ -395,8 +395,8 @@
       "attacker_controllable": "no",
       "component": "broker-connections",
       "caller_must_enforce": "configure only brokers you trust to answer in reasonable size and time",
-      "provenance": "inferred",
-      "source": "open question Q4"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "connection-form",
@@ -458,8 +458,8 @@
       "attacker_controllable": "yes",
       "component": "issue-emission",
       "caller_must_enforce": "limit body size and request rate in front of Redmine",
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "get-federation-panel",
@@ -500,7 +500,7 @@
       "no x-dynamic-code (notification-endpoint, notification-processing, attachment-download, subscription-management, broker-connections, issue-emission, federation-view)",
       "no environment-variables (notification-endpoint, notification-processing, attachment-download, subscription-management, broker-connections, issue-emission, federation-view)"
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "build_variants": [
     {
@@ -588,8 +588,8 @@
       "default": "5 MB in a fresh Redmine",
       "effect": "narrows attachment-type-and-size-limit",
       "discouraged": false,
-      "provenance": "inferred",
-      "source": "open question Q4"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "name": "host-name",
@@ -604,8 +604,8 @@
       "default": "allowed",
       "effect": "no effect on claimed properties",
       "discouraged": false,
-      "provenance": "inferred",
-      "source": "open question Q5"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     }
   ],
   "adversaries": {
@@ -621,7 +621,7 @@
       "server-or-database-operator",
       "broker-operator"
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "properties_provided": [
     {
@@ -651,10 +651,10 @@
     {
       "property": "templates-are-data",
       "violation_symptom": "x-code-injection",
-      "severity_tier": "correctness",
+      "severity_tier": "security",
       "conditions": "a ${...} placeholder is a lookup in the entity, replaced once; the plugin runs neither a template nor an entity value as code, and a placeholder inside an entity value is not expanded (lib/redmine_gtt_fiware/template_renderer.rb:16)",
-      "provenance": "inferred",
-      "source": "open question Q6"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "one-issue-inside-the-window",
@@ -886,29 +886,29 @@
       "property": "entity-authenticity",
       "reason": "Any proof that an entity is true, or of who wrote it. the secret shows that the message came through the subscription, not who wrote the entity; the authorship checks of acts-as-configured-member are not covered by this row",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "webhook-secret-hidden-from-managers-and-broker",
       "reason": "Hiding the webhook secret from the broker that must send it or from people who may manage the subscription. the secret is included when publishing; other project members and other projects are not covered by this row",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q2"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "replay-and-rate-limits",
-      "reason": "Replay detection for notifications, or a rate limit on any route. absence-based",
+      "reason": "Replay detection for notifications, or a rate limit on any route. stated",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "notification-size-limit",
-      "reason": "A limit on the size of a notification, on the number of entities in it, or on the length of rendered text. absence-based; the web server in front sets the limit",
+      "reason": "A limit on the size of a notification, on the number of entities in it, on its nesting, or on the length of rendered text. stated; the web server in front sets the limit",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "one-issue-per-entity",
@@ -919,24 +919,24 @@
     },
     {
       "property": "entity-text-escaping",
-      "reason": "Escaping or filtering of entity text before it is stored in a subject, description, note or custom field. absence-based: Redmine escapes and formats it as it does text typed by a user",
+      "reason": "Escaping or filtering of entity text before it is stored in a subject, description, note or custom field. stated: Redmine escapes and formats it as it does text typed by a user",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "per-project-connections",
-      "reason": "Limits on which projects may use a connection. A user who manages subscriptions in any project can choose any connection. absence-based; the token itself stays covered by stored-token-not-shown",
+      "reason": "Limits on which projects may use a connection. A user who manages subscriptions in any project can choose any connection. stated; the token itself stays covered by stored-token-not-shown",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q2"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "limits-on-member-choice",
-      "reason": "Limits on which project member a subscription manager may choose as the author. absence-based; members of other projects stay covered by associations-stay-in-project",
+      "reason": "Limits on which project member a subscription manager may choose as the author. stated; members of other projects stay covered by associations-stay-in-project",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q2"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "encryption-without-cipher-key",
@@ -947,31 +947,31 @@
     },
     {
       "property": "broker-address-restrictions",
-      "reason": "Restrictions on where a broker URL may point. An administrator may name an internal address, because brokers often run on a private network. absence-based; attachment downloads stay covered by attachment-address-check",
+      "reason": "Restrictions on where a broker URL may point. An administrator may name an internal address, because brokers often run on a private network. stated; attachment downloads stay covered by attachment-address-check",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q4"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "broker-answer-size-limit",
-      "reason": "A limit on the size of a broker's answer. absence-based; attachment downloads stay covered by attachment-type-and-size-limit",
+      "reason": "A limit on the size of a broker's answer. stated; attachment downloads stay covered by attachment-type-and-size-limit",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q4"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "transport-security",
-      "reason": "Confidentiality or integrity of notifications and broker calls made over plain http. absence-based; attachment downloads require https",
+      "reason": "Confidentiality or integrity of notifications and broker calls made over plain http. stated; attachment downloads require https",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q5"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "emission-delivery",
       "reason": "Automatic retry of a failed broker call. The failure is logged. one failed call that creates or updates an entity; a failed removal belongs to entities-left-on-the-broker",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q12"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "entities-left-on-the-broker",
@@ -1002,11 +1002,46 @@
       "source": "app/controllers/fiware_contexts_controller.rb class comment"
     },
     {
-      "property": "equal-response-time",
-      "reason": "Equal response time for an existing and a missing subscription or issue. absence-based",
+      "property": "status-check-on-delivery",
+      "reason": "A check of the stored status or expiry when a notification arrives. Both are sent to the broker when the subscription is published; a subscription set to inactive afterwards still creates issues while the broker keeps sending. stated: a deleted subscription is refused, and the stored member, module and mapping decide",
+      "false_friend": true,
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "complete-processing-report",
+      "reason": "A full report of what was not processed. A 200 answer does not mean that every entity became an issue, and a file that could not be downloaded is skipped while the issue is saved. stated: failures are in the log",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q9"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "number-range-checks",
+      "reason": "Checks for unusual numbers beyond those of Redmine, for example very large values in thresholds or in typed custom fields. stated: Redmine validates typed fields",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "broker-kept-in-step",
+      "reason": "Changes on the broker when a published subscription is edited or deleted in Redmine, or saving a connection and its tracker mappings in one step. stated: unpublish before deleting; after editing, unpublish and publish again",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "simultaneous-changes",
+      "reason": "A fixed order when two people publish one subscription, or save one issue, at the same moment. The later call to reach the broker decides what is on it. stated; simultaneous notifications stay covered by one-issue-inside-the-window",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "equal-response-time",
+      "reason": "Equal response time for an existing and a missing subscription or issue. stated",
+      "false_friend": false,
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     }
   ],
   "attack_classes": [
@@ -1090,66 +1125,5 @@
     "known_non_finding",
     "model_gap"
   ],
-  "open_questions": [
-    {
-      "claim": "Q1: We believe administrators, the server operator and the broker operator are trusted, and that everyone who can write an entity is not. The broker itself, the maintenance scripts, the tests and the workflows are outside this model.",
-      "field": "out_of_scope",
-      "proposed": "yes, as stated."
-    },
-    {
-      "claim": "Q2: We believe *Manage Subscriptions* is a position of trust: its holder may choose any project member as the author and any connection of the instance. The alternative is to claim limits in §1.11 and build them, for example a list of projects per connection.",
-      "field": "entry_points",
-      "proposed": "accept both as stated limits (§1.12), and keep project limits for connections as a possible feature."
-    },
-    {
-      "claim": "Q3: We believe the plugin starts no process, evaluates no text as code, reads no environment variable, writes no file except a temporary download, and calls only configured brokers and allowed attachment hosts. Its log lines may contain entity ids, URLs and error answers of a broker.",
-      "field": "environment",
-      "proposed": "yes to all."
-    },
-    {
-      "claim": "Q10: How should a security report reach the maintainers? The organization's policy names GitHub private vulnerability reporting, which is switched on for this repository, with hello@gtt-project.org as the fallback. The new `SECURITY.md` repeats that.",
-      "field": "§1.1",
-      "proposed": "keep both channels."
-    },
-    {
-      "claim": "Q4: We believe (a) a broker URL may point to an internal address, because the administrator chooses it, and (b) the size of a broker's answer is not limited. For (b) the alternative is a size limit as a property.",
-      "field": "entry_points",
-      "proposed": "(a) yes; (b) state it as a limit, and treat a size limit as a possible improvement."
-    },
-    {
-      "claim": "Q5: We believe plain `http` broker URLs are supported for private networks, and that `https` is the operator's duty. The alternative is to mark `http` as unsupported in §1.6.",
-      "field": "build_variants",
-      "proposed": "supported, with the duty in §1.13."
-    },
-    {
-      "claim": "Q6: We believe (a) templates and entity values are data and never run, which should be a security-critical property, and (b) Redmine's own validation covers odd numbers in typed fields. We also believe the rows marked not applicable in §1.7 are right.",
-      "field": "entry_points",
-      "proposed": "(a) yes, make `templates-are-data` security-critical; (b) yes, leave numbers to Redmine as a limit in §1.12."
-    },
-    {
-      "claim": "Q7: We believe entity content is stored as it arrives, and that Redmine's escaping and formatting protect the reader. The plugin promises neither the truth of an entity nor its harmlessness in other programs.",
-      "field": "entry_points",
-      "proposed": "yes, as stated limits."
-    },
-    {
-      "claim": "Q8: We believe body size, nesting, entity count and request rate are limited in front of Redmine and not by the plugin. The alternative is a fixed limit on entities per notification as a property.",
-      "field": "entry_points",
-      "proposed": "state it as a limit in §1.12."
-    },
-    {
-      "claim": "Q9: With a threshold above 0, version 4.0.0 creates one issue for simultaneous deliveries, and it handles each entity of a notification on its own. The model lists both as properties. What should hold for the rest: (a) deliveries that arrive after the subscription was changed: a deleted subscription is refused and the stored member, module and mapping decide, but the stored status and expiry are not checked again on delivery; (b) a failed attachment is skipped and the issue is saved; (c) a 200 answer does not mean that every entity became an issue; (d) is an equal response time for existing and missing records a goal?",
-      "field": "environment",
-      "proposed": "(a) stated limit, and checking the status on delivery is a possible improvement; (b) and (c) yes, as they are; (d) no, a stated limit."
-    },
-    {
-      "claim": "Q12: Which guarantees should hold towards the broker: (a) a failed call is tried again, also a removal, (b) two people publishing at once create one subscription, (c) editing or deleting a published subscription also changes it on the broker, (d) a connection and its tracker mappings are saved together, (e) the later of two simultaneous saves of an issue decides what is on the broker?",
-      "field": "entry_points",
-      "proposed": "(a) and (b) stated limits for now, except that the removal of a private issue is tried again at its next update; (c), (d) and (e) possible improvements, and stated limits until then."
-    },
-    {
-      "claim": "Q11: Who keeps the model current? We propose that the maintainer binds it again at each release, and that a pull request that changes an entry point, a permission or an outbound call updates it.",
-      "field": "§1.16",
-      "proposed": "yes."
-    }
-  ]
+  "open_questions": []
 }

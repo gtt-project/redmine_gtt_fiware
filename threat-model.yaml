@@ -1,13 +1,13 @@
 # Derived index of threat-model.md; the prose is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_fiware
-prose_version: threat-model.md@sha256:ca7e401c95f64cebf2582230de807307cb20d9c8259f6b47794348f62d4a0aa8
-model_status: unratified-draft
+prose_version: threat-model.md@sha256:dc2cf7a2dcfa5c1b10121070eceec84cc59cc442e92e934b9535a37900fd64da
+model_status: accepted
 triage_policy: strict
 confidence:
   documented: 137
-  maintainer: 0
-  inferred: 106
+  maintainer: 112
+  inferred: 0
   assumption: 0
 generation:
   model: Claude Opus 5.6 (claude-opus-5-6)
@@ -78,8 +78,8 @@ components:
   scope: out
   reason: The broker and its access rules, including who may read or write entities and subscriptions on it.
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - name: maintenance-scripts
   scope: out
   reason: 'The scripts in doc/scripts: helpers an operator runs by hand with their own token, and a fake broker
@@ -91,8 +91,8 @@ components:
   scope: out
   reason: The test suites and the GitHub workflows. They are not installed features.
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 host_side_effects:
 - effect: child-processes
   stance: absent
@@ -106,8 +106,8 @@ host_side_effects:
   - federation-view
   conditions: no system, spawn, exec, backticks, Open3 or IO.popen in the shipped Ruby
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: x-dynamic-code
   stance: absent
   components:
@@ -121,8 +121,8 @@ host_side_effects:
   conditions: no string is evaluated as code; class_eval is used only with fixed blocks that extend Redmine models
     at boot
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: environment-variables
   stance: absent
   components:
@@ -135,8 +135,8 @@ host_side_effects:
   - federation-view
   conditions: the shipped Ruby reads no environment variable
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: network-sockets
   stance: conditional
   components:
@@ -148,8 +148,8 @@ host_side_effects:
   conditions: outbound HTTP to configured brokers, and https downloads from allowlisted hosts; nothing listens on
     a port of its own
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: filesystem
   stance: conditional
   components:
@@ -157,8 +157,8 @@ host_side_effects:
   conditions: a download is streamed to a temporary file before Redmine stores it as an attachment; no other file
     is written by the plugin
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: process-global-state
   stance: present
   components:
@@ -184,8 +184,8 @@ host_side_effects:
   conditions: failures are logged with issue numbers, entity ids, attachment URLs, connection names and error answers
     of a broker, in full when publishing
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 entry_points:
 - id: post-notification
   component: notification-endpoint
@@ -214,8 +214,8 @@ entry_points:
     obligation_id: limit-requests-at-the-edge
     caller_must_enforce: limit body size and request rate in front of Redmine
     provenance:
-      kind: inferred
-      question_id: Q8
+      kind: maintainer
+      date: 2026-12
 - id: notified-entity
   component: notification-processing
   parameters:
@@ -225,8 +225,8 @@ entry_points:
     - data
     caller_must_enforce: 'none: templates-are-data'
     provenance:
-      kind: inferred
-      question_id: Q6
+      kind: maintainer
+      date: 2026-12
   - name: attribute-values-used-in-text-templates
     attacker_controllable: true
     control_kinds:
@@ -235,8 +235,8 @@ entry_points:
     obligation_id: treat-entity-text-as-untrusted
     caller_must_enforce: treat text in issues created from a broker as written by a stranger
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
   - name: location-value
     attacker_controllable: true
     control_kinds:
@@ -245,8 +245,8 @@ entry_points:
     obligation_id: keep-redmine-gtt-current
     caller_must_enforce: run a supported release of redmine_gtt, which converts the geometry
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
   - name: refersto-progress-and-statuslabel-in-a-federation-watch
     attacker_controllable: true
     control_kinds:
@@ -254,8 +254,8 @@ entry_points:
     obligation_id: treat-entity-text-as-untrusted
     caller_must_enforce: treat text in issues created from a broker as written by a stranger
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
   - name: attribute-values-used-in-custom-fields
     attacker_controllable: true
     control_kinds:
@@ -300,8 +300,8 @@ entry_points:
     obligation_id: treat-entity-text-as-untrusted
     caller_must_enforce: treat text in issues created from a broker as written by a stranger
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
   - name: allowed-hosts-and-content-types
     attacker_controllable: false
     control_kinds:
@@ -336,8 +336,8 @@ entry_points:
     - data
     caller_must_enforce: 'none: templates-are-data'
     provenance:
-      kind: inferred
-      question_id: Q6
+      kind: maintainer
+      date: 2026-12
   - name: id-of-the-broker-subscription
     attacker_controllable: true
     control_kinds:
@@ -361,8 +361,8 @@ entry_points:
     obligation_id: serve-redmine-over-https
     caller_must_enforce: serve Redmine over https, because a relayed token passes through it
     provenance:
-      kind: inferred
-      question_id: Q5
+      kind: maintainer
+      date: 2026-12
   - name: choice-of-connection-and-member
     attacker_controllable: false
     control_kinds:
@@ -371,8 +371,8 @@ entry_points:
     caller_must_enforce: grant Manage Subscriptions only to people you trust with the connections and the members
       of the project
     provenance:
-      kind: inferred
-      question_id: Q2
+      kind: maintainer
+      date: 2026-12
 - id: registration-callback
   component: subscription-management
   parameters:
@@ -411,8 +411,8 @@ entry_points:
     obligation_id: choose-brokers-you-trust
     caller_must_enforce: configure only brokers you trust to answer in reasonable size and time
     provenance:
-      kind: inferred
-      question_id: Q4
+      kind: maintainer
+      date: 2026-12
 - id: connection-form
   component: broker-connections
   parameters:
@@ -424,8 +424,8 @@ entry_points:
     obligation_id: choose-brokers-you-trust
     caller_must_enforce: configure only brokers you trust to answer in reasonable size and time
     provenance:
-      kind: inferred
-      question_id: Q4
+      kind: maintainer
+      date: 2026-12
   - name: broker-token
     attacker_controllable: false
     control_kinds:
@@ -492,8 +492,8 @@ entry_points:
     obligation_id: limit-requests-at-the-edge
     caller_must_enforce: limit body size and request rate in front of Redmine
     provenance:
-      kind: inferred
-      question_id: Q8
+      kind: maintainer
+      date: 2026-12
 - id: get-federation-panel
   component: federation-view
   parameters:
@@ -527,8 +527,8 @@ contract_dimensions:
   status: not-applicable
   conditions: the only number is a record id
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: notification-endpoint
   dimension: failure-atomicity
   status: claimed
@@ -539,32 +539,34 @@ contract_dimensions:
   property_id: one-entity-does-not-stop-others
 - component: notification-endpoint
   dimension: recursive-cyclic-topology
-  status: unresolved
+  status: disclaimed
   conditions: nesting is limited only by the JSON parser
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
+  property_id: notification-size-limit
 - component: notification-endpoint
   dimension: callback-execution
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: notification-endpoint
   dimension: serialization-reconstruction
   status: not-applicable
   conditions: the body is parsed as plain JSON data
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: notification-endpoint
   dimension: reference-lifecycle
-  status: unresolved
+  status: disclaimed
   conditions: deliveries that arrive after the subscription changed
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: maintainer
+    date: 2026-12
+  property_id: status-check-on-delivery
 - component: notification-endpoint
   dimension: concurrency-reentrancy
   status: not-applicable
@@ -577,23 +579,24 @@ contract_dimensions:
   status: disclaimed
   conditions: size, entity count
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
   property_id: notification-size-limit
 - component: notification-endpoint
   dimension: x-outbound-requests
   status: not-applicable
   conditions: makes no outbound call itself
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: notification-processing
   dimension: numeric-domain
-  status: unresolved
+  status: disclaimed
   conditions: numbers are rendered as text; Redmine validates typed fields
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
+  property_id: number-range-checks
 - component: notification-processing
   dimension: failure-atomicity
   status: claimed
@@ -604,25 +607,26 @@ contract_dimensions:
   property_id: one-entity-does-not-stop-others
 - component: notification-processing
   dimension: recursive-cyclic-topology
-  status: unresolved
+  status: disclaimed
   conditions: nesting is limited only by the JSON parser
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
+  property_id: notification-size-limit
 - component: notification-processing
   dimension: callback-execution
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: notification-processing
   dimension: serialization-reconstruction
   status: claimed
   conditions: templates and values are data
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
   property_id: templates-are-data
 - component: notification-processing
   dimension: reference-lifecycle
@@ -645,65 +649,66 @@ contract_dimensions:
   status: disclaimed
   conditions: entity count, text length
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
   property_id: notification-size-limit
 - component: notification-processing
   dimension: x-outbound-requests
   status: not-applicable
   conditions: outbound calls belong to the two components it calls
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: numeric-domain
   status: not-applicable
   conditions: no numeric input besides the length header
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: failure-atomicity
-  status: unresolved
+  status: disclaimed
   conditions: a failed file is skipped and the issue is saved
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: maintainer
+    date: 2026-12
+  property_id: complete-processing-report
 - component: attachment-download
   dimension: recursive-cyclic-topology
   status: not-applicable
   conditions: no nested input
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: callback-execution
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: serialization-reconstruction
   status: not-applicable
   conditions: the file is stored, not parsed
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: reference-lifecycle
   status: not-applicable
   conditions: temporary file only
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: concurrency-reentrancy
   status: not-applicable
   conditions: no shared state
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: attachment-download
   dimension: resource-complexity
   status: claimed
@@ -722,119 +727,124 @@ contract_dimensions:
   property_id: attachment-address-check
 - component: subscription-management
   dimension: numeric-domain
-  status: unresolved
+  status: disclaimed
   conditions: thresholds and throttling accept large values
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
+  property_id: number-range-checks
 - component: subscription-management
   dimension: failure-atomicity
-  status: unresolved
+  status: disclaimed
   conditions: the broker call and the stored state are two steps
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-kept-in-step
 - component: subscription-management
   dimension: recursive-cyclic-topology
   status: not-applicable
   conditions: one level of settings
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: subscription-management
   dimension: callback-execution
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: subscription-management
   dimension: serialization-reconstruction
   status: claimed
   conditions: stored templates
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
   property_id: templates-are-data
 - component: subscription-management
   dimension: reference-lifecycle
-  status: unresolved
-  conditions: what happens on the broker when a published subscription is edited or deleted
+  status: disclaimed
+  conditions: a published subscription that is edited or deleted
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-kept-in-step
 - component: subscription-management
   dimension: concurrency-reentrancy
-  status: unresolved
+  status: disclaimed
   conditions: two people publishing at the same moment
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
+  property_id: simultaneous-changes
 - component: subscription-management
   dimension: resource-complexity
   status: disclaimed
   conditions: broker calls per user
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
   property_id: replay-and-rate-limits
 - component: subscription-management
   dimension: x-outbound-requests
   status: disclaimed
   conditions: which broker a project may call
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
   property_id: per-project-connections
 - component: broker-connections
   dimension: numeric-domain
   status: not-applicable
   conditions: throttling is a checked whole number
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: broker-connections
   dimension: failure-atomicity
-  status: unresolved
+  status: disclaimed
   conditions: the connection and its tracker mappings are saved one after the other
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-kept-in-step
 - component: broker-connections
   dimension: recursive-cyclic-topology
   status: not-applicable
   conditions: no nested input
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: broker-connections
   dimension: callback-execution
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: broker-connections
   dimension: serialization-reconstruction
   status: not-applicable
   conditions: plain columns
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: broker-connections
   dimension: reference-lifecycle
-  status: unresolved
+  status: not-applicable
   conditions: a connection in use by a subscription cannot be deleted
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
 - component: broker-connections
   dimension: concurrency-reentrancy
   status: not-applicable
   conditions: no shared state between calls
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: broker-connections
   dimension: resource-complexity
   status: claimed
@@ -848,8 +858,8 @@ contract_dimensions:
   status: disclaimed
   conditions: broker URL
   provenance:
-    kind: inferred
-    question_id: Q4
+    kind: maintainer
+    date: 2026-12
   property_id: broker-address-restrictions
 - component: issue-emission
   dimension: numeric-domain
@@ -863,8 +873,8 @@ contract_dimensions:
   status: disclaimed
   conditions: per issue and broker
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
   property_id: emission-delivery
 - component: issue-emission
   dimension: recursive-cyclic-topology
@@ -878,15 +888,15 @@ contract_dimensions:
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: issue-emission
   dimension: serialization-reconstruction
   status: not-applicable
   conditions: writes JSON-LD and does not rebuild objects
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: issue-emission
   dimension: reference-lifecycle
   status: claimed
@@ -897,11 +907,12 @@ contract_dimensions:
   property_id: withdrawn-when-no-longer-published
 - component: issue-emission
   dimension: concurrency-reentrancy
-  status: unresolved
+  status: disclaimed
   conditions: two saves of one issue at the same moment
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
+  property_id: simultaneous-changes
 - component: issue-emission
   dimension: resource-complexity
   status: claimed
@@ -923,50 +934,50 @@ contract_dimensions:
   status: not-applicable
   conditions: no numeric input
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: failure-atomicity
   status: not-applicable
   conditions: read-only
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: recursive-cyclic-topology
   status: not-applicable
   conditions: flat values only
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: callback-execution
   status: not-applicable
   conditions: accepts no code or callback
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: serialization-reconstruction
   status: not-applicable
   conditions: values are read from plain JSON
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: reference-lifecycle
   status: not-applicable
   conditions: a lookup is cached for 60 seconds
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: concurrency-reentrancy
   status: not-applicable
   conditions: no shared state besides the cache
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - component: federation-view
   dimension: resource-complexity
   status: claimed
@@ -988,8 +999,8 @@ outputs:
   channel: issues-notes-and-custom-field-values
   taint: same-as-input
   taint_provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants:
   - id: issues-notes-and-custom-field-values-invariant
     statement: the author is the configured member
@@ -1001,8 +1012,8 @@ outputs:
   - id: issues-notes-and-custom-field-values-assumption
     statement: that the text or the location is true, or safe outside Redmine's own rendering
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
 - component: attachment-download
   channel: attachments
   taint: constrained
@@ -1020,8 +1031,8 @@ outputs:
   - id: attachments-assumption
     statement: that a file is harmless or that its type label is honest
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
 - component: notification-endpoint
   channel: notification-answer
   taint: constrained
@@ -1039,8 +1050,8 @@ outputs:
   - id: notification-answer-assumption
     statement: that a 200 means every entity became an issue
     provenance:
-      kind: inferred
-      question_id: Q9
+      kind: maintainer
+      date: 2026-12
 - component: subscription-management
   channel: subscriptions-sent-to-the-broker
   taint: constrained
@@ -1071,8 +1082,8 @@ outputs:
   - id: broker-requests-with-a-token-assumption
     statement: that the connection is encrypted; that depends on the broker URL
     provenance:
-      kind: inferred
-      question_id: Q5
+      kind: maintainer
+      date: 2026-12
 - component: issue-emission
   channel: emitted-entities
   taint: same-as-input
@@ -1128,21 +1139,21 @@ outputs:
   - id: federation-panel-and-sibling-notes-assumption
     statement: that the named organization wrote the entity
     provenance:
-      kind: inferred
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
 - component: notification-processing
   channel: log-lines
   taint: same-as-input
   taint_provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: log-lines-assumption
     statement: that log lines are free of entity ids, URLs or broker text
     provenance:
-      kind: inferred
-      question_id: Q3
+      kind: maintainer
+      date: 2026-12
 adversaries:
 - name: unauthenticated-http-client
   scope: in
@@ -1209,8 +1220,8 @@ adversaries:
   - learn-a-stored-token
   - act-in-a-project-where-they-hold-no-permission
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - name: redmine-administrator
   scope: out
   capabilities:
@@ -1218,8 +1229,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - name: server-or-database-operator
   scope: out
   capabilities:
@@ -1227,8 +1238,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - name: broker-operator
   scope: out
   capabilities:
@@ -1236,8 +1247,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 dependency_policy:
   zero_runtime_dependencies: false
   provenance:
@@ -1337,8 +1348,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: inferred
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 build_policy:
   security_relevant_flags_present: true
   provenance:
@@ -1468,8 +1479,8 @@ build_flags:
   - property_id: attachment-type-and-size-limit
     effect: narrows
   provenance:
-    kind: inferred
-    question_id: Q4
+    kind: maintainer
+    date: 2026-12
   x-note: with 0 the plugin stops at 25 MB, and Redmine then refuses the file
 - name: host-name
   default: localhost:3000, http
@@ -1486,9 +1497,9 @@ build_flags:
   maintainer_stance: supported
   affects_properties: []
   provenance:
-    kind: inferred
-    question_id: Q5
-  x-note: tokens and issue data then travel in clear; see Q5
+    kind: maintainer
+    date: 2026-12
+  x-note: tokens and issue data then travel in clear
 properties_claimed:
 - id: webhook-secret-required
   kind: authentication
@@ -1534,14 +1545,14 @@ properties_claimed:
   components:
   - notification-processing
   - subscription-management
-  tier: correctness-only
+  tier: security-critical
   conditions: a ${...} placeholder is a lookup in the entity, replaced once; the plugin runs neither a template
     nor an entity value as code, and a placeholder inside an entity value is not expanded (lib/redmine_gtt_fiware/template_renderer.rb:16)
   violation_symptoms:
   - x-code-injection
   provenance:
-    kind: inferred
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - id: one-issue-inside-the-window
   kind: integrity
   components:
@@ -1903,8 +1914,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: true
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: webhook-secret-hidden-from-managers-and-broker
   components:
   - subscription-management
@@ -1914,31 +1925,31 @@ properties_disclaimed:
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - id: replay-and-rate-limits
   components:
   - notification-endpoint
   - subscription-management
   - issue-emission
   - federation-view
-  conditions: Replay detection for notifications, or a rate limit on any route. absence-based
+  conditions: Replay detection for notifications, or a rate limit on any route. stated
   tier: security-critical
   false_friend: true
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: notification-size-limit
   components:
   - notification-endpoint
   - notification-processing
-  conditions: A limit on the size of a notification, on the number of entities in it, or on the length of rendered
-    text. absence-based; the web server in front sets the limit
+  conditions: A limit on the size of a notification, on the number of entities in it, on its nesting, or on the
+    length of rendered text. stated; the web server in front sets the limit
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: one-issue-per-entity
   components:
   - notification-processing
@@ -1953,33 +1964,33 @@ properties_disclaimed:
   components:
   - notification-processing
   conditions: 'Escaping or filtering of entity text before it is stored in a subject, description, note or custom
-    field. absence-based: Redmine escapes and formats it as it does text typed by a user'
+    field. stated: Redmine escapes and formats it as it does text typed by a user'
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: per-project-connections
   components:
   - subscription-management
   - broker-connections
   conditions: Limits on which projects may use a connection. A user who manages subscriptions in any project can
-    choose any connection. absence-based; the token itself stays covered by stored-token-not-shown
+    choose any connection. stated; the token itself stays covered by stored-token-not-shown
   tier: security-critical
   false_friend: true
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - id: limits-on-member-choice
   components:
   - subscription-management
-  conditions: Limits on which project member a subscription manager may choose as the author. absence-based; members
-    of other projects stay covered by associations-stay-in-project
+  conditions: Limits on which project member a subscription manager may choose as the author. stated; members of
+    other projects stay covered by associations-stay-in-project
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - id: encryption-without-cipher-key
   components:
   - broker-connections
@@ -1994,36 +2005,36 @@ properties_disclaimed:
   components:
   - broker-connections
   conditions: Restrictions on where a broker URL may point. An administrator may name an internal address, because
-    brokers often run on a private network. absence-based; attachment downloads stay covered by attachment-address-check
+    brokers often run on a private network. stated; attachment downloads stay covered by attachment-address-check
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q4
+    kind: maintainer
+    date: 2026-12
 - id: broker-answer-size-limit
   components:
   - broker-connections
   - subscription-management
   - federation-view
-  conditions: A limit on the size of a broker's answer. absence-based; attachment downloads stay covered by attachment-type-and-size-limit
+  conditions: A limit on the size of a broker's answer. stated; attachment downloads stay covered by attachment-type-and-size-limit
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q4
+    kind: maintainer
+    date: 2026-12
 - id: transport-security
   components:
   - notification-endpoint
   - broker-connections
   - issue-emission
   - federation-view
-  conditions: Confidentiality or integrity of notifications and broker calls made over plain http. absence-based;
-    attachment downloads require https
+  conditions: Confidentiality or integrity of notifications and broker calls made over plain http. stated; attachment
+    downloads require https
   tier: security-critical
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q5
+    kind: maintainer
+    date: 2026-12
 - id: emission-delivery
   components:
   - issue-emission
@@ -2032,8 +2043,8 @@ properties_disclaimed:
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
 - id: entities-left-on-the-broker
   components:
   - issue-emission
@@ -2077,17 +2088,73 @@ properties_disclaimed:
   provenance:
     kind: documented
     source: app/controllers/fiware_contexts_controller.rb class comment
+- id: status-check-on-delivery
+  components:
+  - notification-endpoint
+  conditions: 'A check of the stored status or expiry when a notification arrives. Both are sent to the broker when
+    the subscription is published; a subscription set to inactive afterwards still creates issues while the broker
+    keeps sending. stated: a deleted subscription is refused, and the stored member, module and mapping decide'
+  tier: correctness-only
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: complete-processing-report
+  components:
+  - notification-endpoint
+  - attachment-download
+  conditions: 'A full report of what was not processed. A 200 answer does not mean that every entity became an issue,
+    and a file that could not be downloaded is skipped while the issue is saved. stated: failures are in the log'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: number-range-checks
+  components:
+  - notification-processing
+  - subscription-management
+  conditions: 'Checks for unusual numbers beyond those of Redmine, for example very large values in thresholds or
+    in typed custom fields. stated: Redmine validates typed fields'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: broker-kept-in-step
+  components:
+  - subscription-management
+  - broker-connections
+  conditions: 'Changes on the broker when a published subscription is edited or deleted in Redmine, or saving a
+    connection and its tracker mappings in one step. stated: unpublish before deleting; after editing, unpublish
+    and publish again'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: simultaneous-changes
+  components:
+  - subscription-management
+  - issue-emission
+  conditions: A fixed order when two people publish one subscription, or save one issue, at the same moment. The
+    later call to reach the broker decides what is on it. stated; simultaneous notifications stay covered by one-issue-inside-the-window
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
 - id: equal-response-time
   components:
   - notification-endpoint
   - issue-emission
   - federation-view
-  conditions: Equal response time for an existing and a missing subscription or issue. absence-based
+  conditions: Equal response time for an existing and a missing subscription or issue. stated
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q9
+    kind: maintainer
+    date: 2026-12
 downstream_responsibilities:
 - id: limit-requests-at-the-edge
   component: notification-endpoint
@@ -2097,8 +2164,8 @@ downstream_responsibilities:
   - notification-size-limit
   - replay-and-rate-limits
   provenance:
-    kind: inferred
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: serve-and-call-over-https
   component: broker-connections
   statement: Use https for Redmine and for every broker URL, and set the Redmine host name and protocol to the public
@@ -2107,8 +2174,8 @@ downstream_responsibilities:
   - serve-redmine-over-https
   - transport-security
   provenance:
-    kind: inferred
-    question_id: Q5
+    kind: maintainer
+    date: 2026-12
 - id: set-the-cipher-key
   component: broker-connections
   statement: Set database_cipher_key before storing a broker token.
@@ -2126,8 +2193,8 @@ downstream_responsibilities:
   - grant-subscription-management-deliberately
   - per-project-connections
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - id: use-a-dedicated-member
   component: notification-processing
   statement: Use a dedicated user with just the needed permissions for Create issues as, not an administrator.
@@ -2142,8 +2209,8 @@ downstream_responsibilities:
   enforces:
   - choose-brokers-you-trust
   provenance:
-    kind: inferred
-    question_id: Q4
+    kind: maintainer
+    date: 2026-12
 - id: map-only-what-may-be-shared
   component: issue-emission
   statement: Map only trackers and fields that may be shared with everyone who can read the broker.
@@ -2179,16 +2246,16 @@ downstream_responsibilities:
   - treat-entity-text-as-untrusted
   - entity-authenticity
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: keep-redmine-gtt-current
   component: notification-processing
   statement: Keep Redmine and redmine_gtt up to date.
   enforces:
   - keep-redmine-gtt-current
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 known_misuses:
 - id: administrator-as-issue-member
   components:
@@ -2220,8 +2287,8 @@ known_misuses:
   pattern: Treating an issue from a notification as a confirmed fact
   safer_alternative: check the source before acting on it
   provenance:
-    kind: inferred
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 known_non_findings:
 - id: csrf-on-json-callbacks
   components:
