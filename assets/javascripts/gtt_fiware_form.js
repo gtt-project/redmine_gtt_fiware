@@ -436,6 +436,7 @@
           return el ? el.value : '';
         };
         var csrf = document.querySelector('meta[name="csrf-token"]');
+        var watch = document.querySelector('input[type="checkbox"][name="subscription_template[federation_watch]"]');
 
         fetch(previewButton.dataset.url, {
           method: 'POST',
@@ -447,6 +448,8 @@
           body: JSON.stringify({
             broker_connection_id: connectionSelect.value,
             entity_type: previewEntityType(),
+            context: field('subscription_template_context'),
+            federation_watch: !!(watch && watch.checked),
             subject: field('subscription_template_subject'),
             description: field('subscription_template_description'),
             notes: field('subscription_template_notes')

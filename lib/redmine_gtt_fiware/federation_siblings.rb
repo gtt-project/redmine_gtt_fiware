@@ -14,7 +14,7 @@ module RedmineGttFiware
   # empty list - federation awareness must never break notification
   # processing or an issue page.
   class FederationSiblings
-    TASK_LINK_HEADER = %(<#{EmissionVocabulary::TASK_CONTEXT}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json").freeze
+    TASK_LINK_HEADER = BrokerHttp.context_link(EmissionVocabulary::TASK_CONTEXT).freeze
 
     # RFC 8984 progress values that mean the work is over; a Task with any
     # other progress is open.
@@ -80,7 +80,7 @@ module RedmineGttFiware
       query = Rack::Utils.build_query(type: 'Task', limit: QUERY_LIMIT,
                                       q: %(refersTo=="#{entity_urn}"))
       response = BrokerHttp.request(:get, "#{@connection.api_base}/entities?#{query}",
-                                    connection: @connection, token: @connection.auth_token,
+                                    connection: @connection, token: @connection.server_token,
                                     headers: { 'Accept' => 'application/ld+json', 'Link' => TASK_LINK_HEADER })
       unless response.is_a?(Net::HTTPSuccess)
         Rails.logger.warn "[FIWARE] Sibling query on #{@connection.name} answered #{response.code}"

@@ -95,11 +95,11 @@ module RedmineGttFiware
 
       # The payload embeds @context (PATCH bodies inherit the entity's), so
       # bodies are declared as JSON-LD. Server-side emission can only use a
-      # stored token; a token-less or browser-mode connection emits
+      # stored token; any other connection emits
       # unauthenticated (fine for open brokers, 401s are logged otherwise).
       def request(connection, method, resource, body = nil)
         BrokerHttp.request(method, "#{connection.api_base}/#{resource}",
-                           connection: connection, token: connection.auth_token,
+                           connection: connection, token: connection.server_token,
                            body: body, content_type: body ? 'application/ld+json' : nil)
       end
 
