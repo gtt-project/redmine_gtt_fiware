@@ -12,3 +12,15 @@ updates:
       github-actions:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+
+  # Test tooling only (Vitest and jsdom); the plugin ships no npm packages.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 8
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
