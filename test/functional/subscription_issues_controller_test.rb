@@ -222,6 +222,73 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_includes note, 'https://other.example/issues/7'
   end
 
+  # Creates an issue with the annotate policy. The block gets the new issue
+  # before or after the given step of adding the note.
+  def annotate_while(step, after: false, once: true)
+    use_ld_connection
+    @template.update_column(:federation_policy, 'annotate')
+    RedmineGttFiware::FederationSiblings.any_instance.stubs(:for_entity).returns([sibling])
+    processor = RedmineGttFiware::NotificationProcessor.new(@template, logger: Rails.logger)
+    called = false
+    processor.define_singleton_method(step) do |issue, *args|
+      run = !(called && once)
+      called = true
+      yield issue if run && !after
+      super(issue, *args).tap { yield issue if run && after }
+    end
+    RedmineGttFiware::NotificationProcessor.stubs(:new).returns(processor)
+    assert_difference('Issue.count', 1) { post_notification }
+    assert_response :success
+    Issue.order(id: :desc).first
+  end
+
+  def move_out_of_reach(issue)
+    target = Project.generate!(is_public: false)
+    Issue.where(id: issue.id).update_all(['project_id = ?, lock_version = lock_version + 1', target.id])
+  end
+
+  def test_no_sibling_note_on_an_issue_moved_right_after_its_creation
+    issue = annotate_while(:annotate_with_siblings) { |created| move_out_of_reach(created) }
+    assert_not_equal @template.project_id, issue.project_id
+    assert_empty issue.journals
+  end
+
+  # In the same second Rails does not notice the move by itself.
+  def test_no_sibling_note_on_an_issue_moved_after_the_check
+    freeze_time
+    issue = annotate_while(:updatable?, after: true) { |created| move_out_of_reach(created) }
+    assert_not_equal @template.project_id, issue.project_id
+    assert_empty issue.journals
+  end
+
+  def test_sibling_note_is_tried_again_on_an_edited_issue
+    issue = annotate_while(:updatable?, after: true) do |created|
+      Issue.where(id: created.id).update_all("subject = 'Edited', lock_version = lock_version + 1")
+    end
+    assert_equal 'Edited', issue.subject
+    assert_equal 1, issue.journals.count
+    assert_includes issue.journals.last.notes, 'nexco-east'
+    assert_empty issue.journals.last.details
+  end
+
+  # The issue is saved, so the broker must not send the notification again.
+  def test_an_issue_that_keeps_changing_gets_no_sibling_note
+    changes = 0
+    issue = annotate_while(:updatable?, after: true, once: false) do |created|
+      changes += 1
+      Issue.where(id: created.id).update_all('lock_version = lock_version + 1')
+    end
+    assert_equal 2, changes
+    assert_empty issue.journals
+  end
+
+  # A member without the permission to view issues still annotates its own.
+  def test_sibling_note_without_the_permission_to_view_issues
+    Role.all.each { |role| role.remove_permission!(:view_issues) }
+    issue = annotate_while(:annotate_with_siblings) { |_created| nil }
+    assert_includes issue.journals.last.notes, 'nexco-east'
+  end
+
   # Suppression is deliberate, successful handling: a batch of only
   # suppressed entities must be a 200, or the broker retries forever.
   def test_suppress_policy_skips_creation_and_answers_200

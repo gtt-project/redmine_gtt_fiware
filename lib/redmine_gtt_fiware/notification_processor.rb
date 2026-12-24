@@ -150,25 +150,36 @@ module RedmineGttFiware
 
     # The sibling note is a journal entry rather than part of the rendered
     # description: template output stays clean and the annotation carries its
-    # own timestamp. reload first: geometry/journal callbacks touch the row
-    # right after create, so a second save on the stale in-memory object
-    # would raise StaleObjectError.
+    # own timestamp.
     def annotate_with_siblings(issue, siblings)
       lines = siblings.map do |s|
         detail = [s.subtype, s.status_label || s.status].compact.join(', ')
         link = s.source.presence || s.urn
         "* #{s.org} (#{detail}): #{link}"
       end
-      issue.reload
-      issue.init_journal(User.current, "#{I18n.t(:text_federation_siblings_note)}\n\n#{lines.join("\n")}")
-      unless issue.save
-        @logger.warn "[FIWARE] Sibling note on issue ##{issue.id} could not be saved: " \
-                     "#{issue.errors.full_messages.join(', ')}"
-      end
+      add_sibling_note(issue.id, "#{I18n.t(:text_federation_siblings_note)}\n\n#{lines.join("\n")}")
     rescue StandardError => e
       # The issue itself is saved. Failing here would make the broker send the
       # notification again.
       @logger.warn "[FIWARE] Sibling note on issue ##{issue.id} failed: #{e.class}: #{e.message}"
+    end
+
+    # The issue is loaded again: callbacks touch the row right after create, and
+    # somebody may have moved or edited it since. The rules for an update apply,
+    # and an edited issue is loaded and checked once more.
+    def add_sibling_note(id, note, retried: false)
+      issue = Issue.uncached { Issue.find_by(id: id) }
+      return unless issue && updatable?(issue)
+
+      issue.init_journal(User.current, note)
+      return if save_unchanged(issue)
+
+      @logger.warn "[FIWARE] Sibling note on issue ##{id} could not be saved: " \
+                   "#{issue.errors.full_messages.join(', ')}"
+    rescue ActiveRecord::StaleObjectError
+      raise if retried
+
+      add_sibling_note(id, note, retried: true)
     end
 
     # Federation push updates (#70, 4c): the notified entity is a foreign

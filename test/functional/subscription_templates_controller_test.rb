@@ -371,6 +371,31 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     end
   end
 
+  # Without a configured host name the callback URL follows the request, so the
+  # user could choose it. Only the secret counts then.
+  def test_unpublish_does_not_compare_the_url_without_a_host_name
+    stored_template.update_column(:subscription_id, 'sub-foreign')
+    own = remote_subscription
+    foreign = remote_subscription
+    foreign['notification']['httpCustom'].delete('headers')
+    foreign['notification']['httpCustom']['url'] =
+      "http://other.example.com/fiware/subscription_template/#{@template.id}/notification"
+    @request.host = 'other.example.com'
+
+    with_settings host_name: ' ' do
+      sent = stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'), subscription: foreign)
+      post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+      assert_equal I18n.t(:subscription_not_created_here), error_message_header
+      assert_equal ['GET'], sent.map(&:method)
+      assert_equal 'sub-foreign', @template.reload.subscription_id
+
+      stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'), subscription: own)
+      post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+      assert_equal I18n.t(:subscription_unpublished), error_message_header
+      assert_nil @template.reload.subscription_id
+    end
+  end
+
   def test_unpublish_of_a_missing_subscription_sends_no_delete
     stored_template.update_column(:subscription_id, 'sub-gone')
     sent = []
@@ -1051,6 +1076,27 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_equal 'active', @template.reload.status
     assert_equal 'sub-foreign', @template.subscription_id
     assert_includes response.body, I18n.t(:subscription_not_created_here)
+  end
+
+  def test_sync_does_not_compare_the_url_without_a_host_name
+    stored_template.update_columns(subscription_id: 'sub-foreign', status: 'active')
+    own = remote_subscription(@template, 'status' => 'inactive')
+    foreign = remote_subscription(@template, 'status' => 'inactive')
+    foreign['notification']['httpCustom'].delete('headers')
+    foreign['notification']['httpCustom']['url'] =
+      "http://other.example.com/fiware/subscription_template/#{@template.id}/notification"
+    @request.host = 'other.example.com'
+
+    with_settings host_name: ' ' do
+      stub_broker_get(broker_json_response(foreign))
+      post :sync, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+      assert_includes response.body, I18n.t(:subscription_not_created_here)
+      assert_equal 'active', @template.reload.status
+
+      stub_broker_get(broker_json_response(own))
+      post :sync, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+      assert_equal 'inactive', @template.reload.status
+    end
   end
 
   # State-changing endpoints must not be reachable via GET.
