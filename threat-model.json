@@ -1,12 +1,12 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/gtt-project/redmine_gtt_fiware",
-  "commit": "3a4e82a0c80401b05ee0eae8a74e98e851d7ddb9",
+  "commit": "f0aab526330938e8ce856e9a0f618250fc3408db",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "A Redmine plugin that connects Redmine to FIWARE context brokers (NGSIv2 and NGSI-LD): notifications about entities become issues or update them, and a project can publish its own issues to a broker as NGSI-LD entities.",
   "confidence": {
-    "documented": 249,
+    "documented": 251,
     "inferred": 0
   },
   "components": [
@@ -322,7 +322,7 @@
       "parameter": "id-of-the-broker-subscription",
       "attacker_controllable": "yes",
       "component": "subscription-management",
-      "caller_must_enforce": "none: subscription-id-stays-in-its-url",
+      "caller_must_enforce": "none: subscription-id-stays-in-its-url, stored-token-only-for-own-subscriptions",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment"
     },
@@ -367,7 +367,7 @@
       "parameter": "id-of-the-broker-subscription",
       "attacker_controllable": "yes",
       "component": "subscription-management",
-      "caller_must_enforce": "none: subscription-id-stays-in-its-url",
+      "caller_must_enforce": "none: subscription-id-stays-in-its-url, stored-token-only-for-own-subscriptions",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment"
     },
@@ -554,7 +554,7 @@
     {
       "name": "auth-mode",
       "default": "Stored",
-      "effect": "preserves stored-token-not-shown; preserves token-only-in-stored-mode",
+      "effect": "preserves stored-token-not-shown; preserves token-only-in-stored-mode; preserves stored-token-only-for-own-subscriptions",
       "discouraged": false,
       "provenance": "documented",
       "source": "doc/broker_connections.md, Fields"
@@ -594,10 +594,10 @@
     {
       "name": "host-name",
       "default": "localhost:3000, http",
-      "effect": "no effect on claimed properties",
+      "effect": "narrows stored-token-only-for-own-subscriptions",
       "discouraged": false,
       "provenance": "documented",
-      "source": "doc/subscription_template.md, Publishing"
+      "source": "doc/subscription_template.md, Publishing and Subscription options"
     },
     {
       "name": "plain-http-broker",
@@ -628,7 +628,7 @@
       "property": "webhook-secret-required",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "a notification is processed only when its header carries the webhook secret of the subscription named in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:203)",
+      "conditions": "a notification is processed only when its header carries the webhook secret of the subscription named in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:204). Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "app/controllers/subscription_issues_controller.rb authenticate_webhook comment"
     },
@@ -636,7 +636,7 @@
       "property": "no-subscription-existence-leak",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "a missing subscription and a wrong secret both answer the same 401, so the endpoint does not reveal which subscription numbers exist",
+      "conditions": "a missing subscription and a wrong secret both answer the same 401, so the endpoint does not reveal which subscription numbers exist. Voided by: nothing in configuration; equal response time is not claimed (§1.12 equal-response-time)",
       "provenance": "documented",
       "source": "app/controllers/subscription_issues_controller.rb authenticate_webhook comment"
     },
@@ -644,7 +644,7 @@
       "property": "acts-as-configured-member",
       "violation_symptom": "x-privilege-escalation",
       "severity_tier": "security",
-      "conditions": "after the secret is accepted the request runs as the user behind the subscription's Create issues as member (app/controllers/subscription_issues_controller.rb:151); that user is the author, must be active and must hold Add issues in the project, the GTT FIWARE module must be enabled there, and custom field values are applied with their field permissions",
+      "conditions": "after the secret is accepted the request runs as the user behind the subscription's Create issues as member (app/controllers/subscription_issues_controller.rb:151); that user is the author, must be active and must hold Add issues in the project, the GTT FIWARE module must be enabled there, and custom field values are applied with their field permissions. Voided by: choosing an administrator as the member, which §1.14 advises against",
       "provenance": "documented",
       "source": "app/controllers/subscription_issues_controller.rb authenticate_webhook comment"
     },
@@ -652,15 +652,23 @@
       "property": "templates-are-data",
       "violation_symptom": "x-code-injection",
       "severity_tier": "security",
-      "conditions": "a ${...} placeholder is a lookup in the entity, replaced once; the plugin runs neither a template nor an entity value as code, and a placeholder inside an entity value is not expanded (lib/redmine_gtt_fiware/template_renderer.rb:16)",
+      "conditions": "a ${...} placeholder is a lookup in the entity, replaced once; the plugin runs neither a template nor an entity value as code, and a placeholder inside an entity value is not expanded (lib/redmine_gtt_fiware/template_renderer.rb:16). Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "updates-need-a-visible-issue",
+      "violation_symptom": "x-privilege-escalation",
+      "severity_tier": "security",
+      "conditions": "a notification, also one of a federation watch, updates an existing issue only when the configured member can see it, or is its author and it is still in the project of the subscription (lib/redmine_gtt_fiware/notification_processor.rb:129); when somebody edits, moves or deletes the issue during the update, this is noticed and checked once more, and the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:264). The check is about seeing the issue; the member needs no permission to edit it. Voided by: a role or membership that changes while the notification is processed; nothing in configuration",
+      "provenance": "documented",
+      "source": "doc/subscription_template.md, Issue details; doc/federation.md, Status updates from other organizations; lib/redmine_gtt_fiware/notification_processor.rb updatable? and save_unchanged comments"
     },
     {
       "property": "one-issue-inside-the-window",
       "violation_symptom": "x-duplicate-issue",
       "severity_tier": "correctness",
-      "conditions": "with a threshold above 0, and unless the subscription is a federation watch, notifications for one entity and subscription are handled one after the other, also when they arrive at the same moment, so they create one issue inside the threshold window (lib/redmine_gtt_fiware/notification_processor.rb:97)",
+      "conditions": "with a threshold above 0, and unless the subscription is a federation watch, notifications for one entity and subscription are handled one after the other, also when they arrive at the same moment, so they create one issue inside the threshold window (lib/redmine_gtt_fiware/notification_processor.rb:97). Voided by: a threshold of 0; a connection pooler in transaction mode, because the lock belongs to the database session; the first issue being moved, deleted or hidden from the member",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/notification_processor.rb with_entity_lock comment"
     },
@@ -668,7 +676,7 @@
       "property": "one-entity-does-not-stop-others",
       "violation_symptom": "x-lost-entity",
       "severity_tier": "correctness",
-      "conditions": "once the body was read as valid JSON, an entity that raises an error is logged and skipped, and the other entities of the same notification are still handled (app/controllers/subscription_issues_controller.rb:81)",
+      "conditions": "once the body was read as valid JSON, an entity that raises an error is logged and skipped, and the other entities of the same notification are still handled (app/controllers/subscription_issues_controller.rb:81). Voided by: nothing in configuration; an entity without a usable id is dropped without a log line",
       "provenance": "documented",
       "source": "app/controllers/subscription_issues_controller.rb process_entity comment"
     },
@@ -676,7 +684,7 @@
       "property": "attachment-host-allowlist",
       "violation_symptom": "x-ssrf",
       "severity_tier": "security",
-      "conditions": "a file is downloaded only over https and only from the broker's host or a host an administrator listed; redirects are not followed",
+      "conditions": "a file is downloaded only over https and only from the broker's host or a host an administrator listed; redirects are not followed. Voided by: a listed host that serves content for others",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/attachment_fetcher.rb class comment"
     },
@@ -684,7 +692,7 @@
       "property": "attachment-address-check",
       "violation_symptom": "x-ssrf",
       "severity_tier": "security",
-      "conditions": "every address the host resolves to is checked before connecting, addresses recognised as non-public are refused (lib/redmine_gtt_fiware/attachment_fetcher.rb:143), and the connection is pinned to the checked address",
+      "conditions": "every address the host resolves to is checked before connecting, addresses recognised as non-public are refused (lib/redmine_gtt_fiware/attachment_fetcher.rb:143), and the connection is pinned to the checked address. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/attachment_fetcher.rb class comment"
     },
@@ -692,7 +700,7 @@
       "property": "attachment-type-and-size-limit",
       "violation_symptom": "unbounded-allocation",
       "severity_tier": "security",
-      "conditions": "the answer's content type must be on the allowed list, and the download stops once it passes Redmine's attachment size limit, or 25 MB when that setting is 0. Threshold: that size for each file; the number of files is the number the subscription defines",
+      "conditions": "the answer's content type must be on the allowed list, and the download stops once it passes Redmine's attachment size limit, or 25 MB when that setting is 0. Threshold: that size for each file; the number of files is the number the subscription defines. Voided by: wider settings for either limit (lib/redmine_gtt_fiware/attachment_fetcher.rb:84, §1.6)",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/attachment_fetcher.rb class comment"
     },
@@ -700,7 +708,7 @@
       "property": "subscription-management-permission",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "listing, reading, changing, previewing, publishing and deleting subscriptions, in the browser and over the REST API, needs Manage Subscriptions in the project and the module enabled there; the registration callback checks the same permission for the user its API key belongs to",
+      "conditions": "listing, reading, changing, previewing, publishing and deleting subscriptions, in the browser and over the REST API, needs Manage Subscriptions in the project and the module enabled there; the registration callback checks the same permission for the user its API key belongs to. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/api.md, opening section"
     },
@@ -708,15 +716,23 @@
       "property": "associations-stay-in-project",
       "violation_symptom": "x-cross-project-reference",
       "severity_tier": "security",
-      "conditions": "a subscription can only name a member and an issue category of its own project, a version shared with it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:363)",
+      "conditions": "a subscription can only name a member and an issue category of its own project, a version shared with it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:364). Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb associations_must_belong_to_project comment"
+    },
+    {
+      "property": "stored-token-only-for-own-subscriptions",
+      "violation_symptom": "x-cross-project-reference",
+      "severity_tier": "security",
+      "conditions": "with a token stored on the connection, Unpublish and Synchronize read the subscription from the broker first and go on only when it was published from this template; the webhook secret decides, or the callback URL when the broker does not show the secret (lib/redmine_gtt_fiware/subscription_request.rb:47). Both actions still tell whether an id exists on the broker. Voided by: a second Redmine that runs on a copy of this database; a subscription whose secret the broker does not show, or that has none, when another Redmine published it with the same callback URL (same host name and protocol, same template number)",
+      "provenance": "documented",
+      "source": "doc/subscription_template.md, Subscription options; lib/redmine_gtt_fiware/subscription_request.rb created_for_template? comment; lib/redmine_gtt_fiware/subscription_sync.rb call comment"
     },
     {
       "property": "subscription-id-stays-in-its-url",
       "violation_symptom": "x-cross-project-reference",
       "severity_tier": "security",
-      "conditions": "an id of a broker subscription is stored only when it consists of characters that stay inside one segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:104)",
+      "conditions": "an id of a broker subscription is stored only when it consists of characters that stay inside one segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:105). Voided by: two requests that store the same id at the same moment; ids stored by version 3.4.0 or earlier, which are checked only when they change",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment"
     },
@@ -724,7 +740,7 @@
       "property": "copied-command-quoted",
       "violation_symptom": "x-command-injection",
       "severity_tier": "security",
-      "conditions": "every value in the copied curl command is quoted for a POSIX shell, so a value cannot add a command (app/views/subscription_templates/copy.js.erb:7)",
+      "conditions": "every value in the copied curl command is quoted for a POSIX shell, so a value cannot add a command (app/views/subscription_templates/copy.js.erb:7). Voided by: pasting it into a shell with other quoting rules, such as the Windows command prompt",
       "provenance": "documented",
       "source": "app/views/subscription_templates/copy.js.erb shellQuote comment"
     },
@@ -732,7 +748,7 @@
       "property": "state-changes-use-post",
       "violation_symptom": "x-csrf",
       "severity_tier": "security",
-      "conditions": "every action that changes state is a POST, PATCH, PUT or DELETE route covered by Redmine's CSRF check for browser sessions; the two JSON callbacks accept no browser session as proof",
+      "conditions": "every action that changes state is a POST, PATCH, PUT or DELETE route covered by Redmine's CSRF check for browser sessions; the two JSON callbacks accept no browser session as proof. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "config/routes.rb route comments"
     },
@@ -740,7 +756,7 @@
       "property": "subscription-values-escaped",
       "violation_symptom": "xss",
       "severity_tier": "security",
-      "conditions": "subscription and connection values are escaped inside the JavaScript answers of the publish, unpublish and copy actions, so they cannot run script in the browser of another subscription manager",
+      "conditions": "subscription and connection values are escaped inside the JavaScript answers of the publish, unpublish and copy actions, so they cannot run script in the browser of another subscription manager. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "commit 5632be5 message"
     },
@@ -748,7 +764,7 @@
       "property": "connections-admin-only",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "only an administrator can open the connection pages or create, change or delete a connection (app/controllers/broker_connections_controller.rb:12), and connections are not part of the REST API; subscription managers see the names, standards and authentication modes of connections and the broker URLs their project uses",
+      "conditions": "only an administrator can open the connection pages or create, change or delete a connection (app/controllers/broker_connections_controller.rb:12), and connections are not part of the REST API; subscription managers see the names, standards and authentication modes of connections and the broker URLs their project uses. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/api.md, opening section"
     },
@@ -756,7 +772,7 @@
       "property": "stored-token-not-shown",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "a stored broker token is never sent back to a browser: the connection form leaves the field empty (app/views/broker_connections/_form.html.erb:34) and the copied command shows <token> instead",
+      "conditions": "a stored broker token is never sent back to a browser: the connection form leaves the field empty (app/views/broker_connections/_form.html.erb:34) and the copied command shows <token> instead. Voided by: nothing in configuration; Relayed and Browser tokens are typed in the browser by design",
       "provenance": "documented",
       "source": "doc/project_settings.md, The FIWARE tab; app/controllers/broker_connections_controller.rb broker_connection_params comment"
     },
@@ -764,7 +780,7 @@
       "property": "token-only-in-stored-mode",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "calls that no user starts, such as emission and federation queries, use a token only when the connection is in Stored mode (app/models/broker_connection.rb:93), and saving a connection in another mode removes the stored token",
+      "conditions": "calls that no user starts, such as emission and federation queries, use a token only when the connection is in Stored mode (app/models/broker_connection.rb:93), and saving a connection in another mode removes the stored token. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/broker_connections.md, Fields"
     },
@@ -772,7 +788,7 @@
       "property": "token-encrypted-with-cipher-key",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "a stored token is encrypted in the database with Redmine's own ciphering when database_cipher_key is set (app/models/broker_connection.rb:76)",
+      "conditions": "a stored token is encrypted in the database with Redmine's own ciphering when database_cipher_key is set (app/models/broker_connection.rb:76). Voided by: an unset database_cipher_key (§1.12 encryption-without-cipher-key)",
       "provenance": "documented",
       "source": "app/models/broker_connection.rb class comment"
     },
@@ -780,7 +796,7 @@
       "property": "no-header-injection",
       "violation_symptom": "x-header-injection",
       "severity_tier": "correctness",
-      "conditions": "the tenant, the service path and the token header name accept only the characters their standards allow, so a connection cannot add extra headers to a broker request",
+      "conditions": "the tenant, the service path and the token header name accept only the characters their standards allow, so a connection cannot add extra headers to a broker request. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "app/models/broker_connection.rb HEADER_NAME_PATTERN comment"
     },
@@ -788,7 +804,7 @@
       "property": "broker-call-timeouts",
       "violation_symptom": "hang",
       "severity_tier": "correctness",
-      "conditions": "a broker call gives up after 5 seconds to connect or 10 seconds without data (lib/redmine_gtt_fiware/broker_http.rb:45). Threshold: those two numbers for each attempt, and a read or delete may be tried twice; the total time of a slow answer is not bounded",
+      "conditions": "a broker call gives up after 5 seconds to connect or 10 seconds without data (lib/redmine_gtt_fiware/broker_http.rb:45). Threshold: those two numbers for each attempt, and a read or delete may be tried twice; the total time of a slow answer is not bounded. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/broker_http.rb OPEN_TIMEOUT comment"
     },
@@ -796,7 +812,7 @@
       "property": "emission-is-opt-in",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "no issue is sent to a broker until an administrator set the instance identifier and mapped the tracker on an NGSI-LD connection, and the project enabled the emission module",
+      "conditions": "no issue is sent to a broker until an administrator set the instance identifier and mapped the tracker on an NGSI-LD connection, and the project enabled the emission module. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/issue_emission.md, Enabling emission"
     },
@@ -804,7 +820,7 @@
       "property": "private-issue-not-sent",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "saving a private issue never sends its content to a broker (lib/redmine_gtt_fiware/emitter.rb:162). Updating or deleting one sends only the request to delete its entity, which holds the instance identifier and the issue number",
+      "conditions": "saving a private issue never sends its content to a broker (lib/redmine_gtt_fiware/emitter.rb:162). Updating or deleting one sends only the request to delete its entity, which holds the instance identifier and the issue number. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/issue_emission.md, Enabling emission"
     },
@@ -812,7 +828,7 @@
       "property": "withdrawn-when-no-longer-published",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "when a published issue becomes private, moves to a project or tracker that is not published on a connection, or is deleted, alone or with its project, the plugin asks the broker to delete its entity (lib/redmine_gtt_fiware/emitter.rb:83)",
+      "conditions": "when a published issue becomes private, moves to a project or tracker that is not published on a connection, or is deleted, alone or with its project, the plugin asks the broker to delete its entity (lib/redmine_gtt_fiware/emitter.rb:83). Voided by: a broker that cannot be reached or refuses, settings changed in between (both §1.12 entities-left-on-the-broker), and two saves of one issue at the same moment (§1.12 simultaneous-changes)",
       "provenance": "documented",
       "source": "doc/issue_emission.md, Enabling emission"
     },
@@ -820,7 +836,7 @@
       "property": "only-enabled-fields-published",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "an emitted entity carries the always-published terms the documentation lists, plus only the optional fields and custom fields the tracker mapping switches on",
+      "conditions": "an emitted entity carries the always-published terms the documentation lists, plus only the optional fields and custom fields the tracker mapping switches on. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/issue_emission.md, What is published"
     },
@@ -828,7 +844,7 @@
       "property": "entity-needs-issue-visibility",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "GET /fiware/issues/:id/entity answers 404 for an issue the caller cannot see, as for a missing one (app/controllers/fiware_entities_controller.rb:40)",
+      "conditions": "GET /fiware/issues/:id/entity answers 404 for an issue the caller cannot see, as for a missing one (app/controllers/fiware_entities_controller.rb:40). Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "test/functional/fiware_entities_controller_test.rb, visibility test"
     },
@@ -836,7 +852,7 @@
       "property": "entity-respects-its-reader",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the entity that GET /fiware/issues/:id/entity returns leaves out custom fields the caller may not see and a parent issue the caller cannot see (lib/redmine_gtt_fiware/issue_entity.rb:174)",
+      "conditions": "the entity that GET /fiware/issues/:id/entity returns leaves out custom fields the caller may not see and a parent issue the caller cannot see (lib/redmine_gtt_fiware/issue_entity.rb:174). Voided by: nothing in configuration; an entity sent to a broker follows the tracker mapping instead",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/issue_entity.rb viewer comment"
     },
@@ -844,7 +860,7 @@
       "property": "context-has-no-issue-data",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the public context document contains only what an administrator configured for publication, never issue data",
+      "conditions": "the public context document contains only what an administrator configured for publication, never issue data. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "app/controllers/fiware_contexts_controller.rb class comment"
     },
@@ -852,7 +868,7 @@
       "property": "emission-failure-does-not-block",
       "violation_symptom": "crash",
       "severity_tier": "correctness",
-      "conditions": "a broker that fails or refuses is logged and the issue is saved normally",
+      "conditions": "a broker that fails or refuses is logged and the issue is saved normally. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "doc/issue_emission.md, Enabling emission"
     },
@@ -860,7 +876,7 @@
       "property": "panel-needs-issue-visibility",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "the panel answers 404 unless the caller can see the issue (app/controllers/federation_controller.rb:32)",
+      "conditions": "the panel answers 404 unless the caller can see the issue (app/controllers/federation_controller.rb:32). Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "app/controllers/federation_controller.rb find_issue comment"
     },
@@ -868,7 +884,7 @@
       "property": "entity-id-cannot-alter-query",
       "violation_symptom": "x-query-injection",
       "severity_tier": "security",
-      "conditions": "an entity id is put into a broker query only when it contains characters that cannot end the quoted value or change the query (lib/redmine_gtt_fiware/federation_siblings.rb:57)",
+      "conditions": "an entity id is put into a broker query only when it contains characters that cannot end the quoted value or change the query (lib/redmine_gtt_fiware/federation_siblings.rb:57). Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/federation_siblings.rb QUERYABLE_URN_PATTERN comment"
     },
@@ -876,7 +892,7 @@
       "property": "broker-links-are-http",
       "violation_symptom": "xss",
       "severity_tier": "security",
-      "conditions": "a link taken from another organization's entity is shown only when it is an http or https URL, and the panel escapes every other value",
+      "conditions": "a link taken from another organization's entity is shown only when it is an http or https URL, and the panel escapes every other value. Voided by: nothing in configuration",
       "provenance": "documented",
       "source": "lib/redmine_gtt_fiware/federation_siblings.rb safe_url comment"
     }
@@ -926,7 +942,7 @@
     },
     {
       "property": "per-project-connections",
-      "reason": "Limits on which projects may use a connection. A user who manages subscriptions in any project can choose any connection. stated; the token itself stays covered by stored-token-not-shown",
+      "reason": "Limits on which projects may use a connection. A user who manages subscriptions in any project can choose any connection. stated; the token itself stays covered by stored-token-not-shown, and reading or removing a broker subscription that was not published from the template by stored-token-only-for-own-subscriptions",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -1065,7 +1081,7 @@
     "Set database_cipher_key before storing a broker token.",
     "Grant Manage Subscriptions deliberately. It decides what is created in the project, as which member, and through which connection.",
     "Use a dedicated user with just the needed permissions for Create issues as, not an administrator.",
-    "Connect only to brokers you trust, and give the token no more rights than the plugin needs.",
+    "Connect only to brokers you trust, and give the token no more rights than the plugin needs. A stored token has to be able to read subscriptions.",
     "Map only trackers and fields that may be shared with everyone who can read the broker.",
     "Remove old entities from the broker after an update from version 3.4.0 or earlier, and after switching publishing off or changing the instance identifier or a connection. The documentation of issue emission has a command for private issues.",
     "List only hosts you trust as additional attachment sources.",
@@ -1098,7 +1114,7 @@
     {
       "reported_as": "a scanner reports that CSRF protection is missing on the registration callback",
       "why_safe": "Covers subscription-management; symptom 'x-csrf'. Exact-match conditions (§1.15): the route is the JSON registration callback, which accepts an API key and no browser session.",
-      "cites": "properties_provided[13]",
+      "cites": "properties_provided[15]",
       "suppression": "the route is the JSON registration callback, which accepts an API key and no browser session"
     },
     {
@@ -1110,7 +1126,7 @@
     {
       "reported_as": "the copied command contains a token header",
       "why_safe": "Covers subscription-management; symptom 'credential-leak'. Exact-match conditions (§1.15): the value is the text `<token>` and not a real token.",
-      "cites": "properties_provided[16]",
+      "cites": "properties_provided[18]",
       "suppression": "the value is the text <token> and not a real token"
     }
   ],
