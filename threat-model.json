@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/gtt-project/redmine_gtt_fiware",
-  "commit": "f0aab526330938e8ce856e9a0f618250fc3408db",
+  "commit": "7b86e3d98d7ec00d22bc0a4a5818abc9f809f71c",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "A Redmine plugin that connects Redmine to FIWARE context brokers (NGSIv2 and NGSI-LD): notifications about entities become issues or update them, and a project can publish its own issues to a broker as NGSI-LD entities.",
@@ -660,9 +660,9 @@
       "property": "updates-need-a-visible-issue",
       "violation_symptom": "x-privilege-escalation",
       "severity_tier": "security",
-      "conditions": "a notification, also one of a federation watch, updates an existing issue only when the configured member can see it, or is its author and it is still in the project of the subscription (lib/redmine_gtt_fiware/notification_processor.rb:129); when somebody edits, moves or deletes the issue during the update, this is noticed and checked once more, and the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:264). The check is about seeing the issue; the member needs no permission to edit it. Voided by: a role or membership that changes while the notification is processed; nothing in configuration",
+      "conditions": "a notification, also one of a federation watch, updates an existing issue only when the configured member can see it, or is its author and it is still in the project of the subscription (lib/redmine_gtt_fiware/notification_processor.rb:129); when somebody edits, moves or deletes the issue during the update, this is noticed and checked once more, and the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:275). The note about other organizations on a new issue follows the same rule. The check is about seeing the issue; the member needs no permission to edit it. Voided by: a role or membership that changes while the notification is processed; nothing in configuration",
       "provenance": "documented",
-      "source": "doc/subscription_template.md, Issue details; doc/federation.md, Status updates from other organizations; lib/redmine_gtt_fiware/notification_processor.rb updatable? and save_unchanged comments"
+      "source": "doc/subscription_template.md, Issue details; doc/federation.md, Awareness when an issue is created and Status updates from other organizations; lib/redmine_gtt_fiware/notification_processor.rb updatable?, add_sibling_note and save_unchanged comments"
     },
     {
       "property": "one-issue-inside-the-window",
@@ -724,7 +724,7 @@
       "property": "stored-token-only-for-own-subscriptions",
       "violation_symptom": "x-cross-project-reference",
       "severity_tier": "security",
-      "conditions": "with a token stored on the connection, Unpublish and Synchronize read the subscription from the broker first and go on only when it was published from this template; the webhook secret decides, or the callback URL when the broker does not show the secret (lib/redmine_gtt_fiware/subscription_request.rb:47). Both actions still tell whether an id exists on the broker. Voided by: a second Redmine that runs on a copy of this database; a subscription whose secret the broker does not show, or that has none, when another Redmine published it with the same callback URL (same host name and protocol, same template number)",
+      "conditions": "with a token stored on the connection, Unpublish and Synchronize read the subscription from the broker first and go on only when it was published from this template; the webhook secret decides, or, when the broker does not show the secret and the Redmine host name setting is filled in, the callback URL (lib/redmine_gtt_fiware/subscription_request.rb:49). Both actions still tell whether an id exists on the broker. Voided by: a second Redmine that runs on a copy of this database; a subscription whose secret the broker does not show, or that has none, when another Redmine published it with the same callback URL (same host name and protocol, same template number)",
       "provenance": "documented",
       "source": "doc/subscription_template.md, Subscription options; lib/redmine_gtt_fiware/subscription_request.rb created_for_template? comment; lib/redmine_gtt_fiware/subscription_sync.rb call comment"
     },
