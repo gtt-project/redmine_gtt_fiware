@@ -1,0 +1,2348 @@
+# Derived index of threat-model.md; the prose is canonical.
+schema: threat-model-sidecar/v2
+project: redmine_gtt_fiware
+prose_version: threat-model.md@sha256:dc2cf7a2dcfa5c1b10121070eceec84cc59cc442e92e934b9535a37900fd64da
+model_status: accepted
+triage_policy: strict
+confidence:
+  documented: 137
+  maintainer: 112
+  inferred: 0
+  assumption: 0
+generation:
+  model: Claude Opus 5.6 (claude-opus-5-6)
+  effort: session-default
+  plugins:
+  - threat-model
+components:
+- name: notification-endpoint
+  scope: in
+  reachability_precondition: reachable from any HTTP request that knows or guesses a subscription number; the webhook
+    secret is checked first
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+- name: notification-processing
+  scope: in
+  reachability_precondition: reachable only after the webhook secret was accepted
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/notification_processor.rb class comment
+- name: attachment-download
+  scope: in
+  reachability_precondition: reachable from entity data when the subscription defines attachments
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+- name: subscription-management
+  scope: in
+  reachability_precondition: reachable by a user with the Manage Subscriptions permission in a project with the
+    module enabled
+  provenance:
+    kind: documented
+    source: doc/api.md, opening section
+- name: broker-connections
+  scope: in
+  reachability_precondition: the forms are reachable by administrators only; the client is reachable from every
+    component that calls a broker
+  provenance:
+    kind: documented
+    source: app/controllers/broker_connections_controller.rb class comment
+- name: issue-emission
+  scope: in
+  reachability_precondition: reachable by any user who can save an issue in a project that opted in; the context
+    document is public
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- name: federation-view
+  scope: in
+  reachability_precondition: reachable by any user who can see an issue that came from a broker
+  provenance:
+    kind: documented
+    source: app/controllers/federation_controller.rb class comment
+- name: redmine-core
+  scope: out
+  reason: 'Redmine itself: sign-in, sessions, API keys, CSRF checks, roles and workflow, issue saving, wiki rendering,
+    attachment storage, mail. A flaw there goes to Redmine.'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: redmine-gtt
+  scope: out
+  reason: 'The redmine_gtt plugin: geometry storage, GeoJSON conversion and the map. A flaw there goes to that project.'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: context-broker
+  scope: out
+  reason: The broker and its access rules, including who may read or write entities and subscriptions on it.
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: maintenance-scripts
+  scope: out
+  reason: 'The scripts in doc/scripts: helpers an operator runs by hand with their own token, and a fake broker
+    and seed data for release checks.'
+  provenance:
+    kind: documented
+    source: doc/broker_scripts.md, opening section
+- name: tests-and-ci
+  scope: out
+  reason: The test suites and the GitHub workflows. They are not installed features.
+  provenance:
+    kind: maintainer
+    date: 2026-12
+host_side_effects:
+- effect: child-processes
+  stance: absent
+  components:
+  - notification-endpoint
+  - notification-processing
+  - attachment-download
+  - subscription-management
+  - broker-connections
+  - issue-emission
+  - federation-view
+  conditions: no system, spawn, exec, backticks, Open3 or IO.popen in the shipped Ruby
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: x-dynamic-code
+  stance: absent
+  components:
+  - notification-endpoint
+  - notification-processing
+  - attachment-download
+  - subscription-management
+  - broker-connections
+  - issue-emission
+  - federation-view
+  conditions: no string is evaluated as code; class_eval is used only with fixed blocks that extend Redmine models
+    at boot
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: environment-variables
+  stance: absent
+  components:
+  - notification-endpoint
+  - notification-processing
+  - attachment-download
+  - subscription-management
+  - broker-connections
+  - issue-emission
+  - federation-view
+  conditions: the shipped Ruby reads no environment variable
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: network-sockets
+  stance: conditional
+  components:
+  - attachment-download
+  - subscription-management
+  - broker-connections
+  - issue-emission
+  - federation-view
+  conditions: outbound HTTP to configured brokers, and https downloads from allowlisted hosts; nothing listens on
+    a port of its own
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: filesystem
+  stance: conditional
+  components:
+  - attachment-download
+  conditions: a download is streamed to a temporary file before Redmine stores it as an attachment; no other file
+    is written by the plugin
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- effect: process-global-state
+  stance: present
+  components:
+  - notification-endpoint
+  - notification-processing
+  - issue-emission
+  - federation-view
+  conditions: the current user is set for the length of a notification request, a thread-local flag stops echo emission,
+    a database lock is held while an entity is handled, and sibling lookups are cached for 60 seconds
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/emitter.rb suppress comment
+- effect: logging
+  stance: present
+  components:
+  - notification-endpoint
+  - notification-processing
+  - attachment-download
+  - subscription-management
+  - broker-connections
+  - issue-emission
+  - federation-view
+  conditions: failures are logged with issue numbers, entity ids, attachment URLs, connection names and error answers
+    of a broker, in full when publishing
+  provenance:
+    kind: maintainer
+    date: 2026-12
+entry_points:
+- id: post-notification
+  component: notification-endpoint
+  parameters:
+  - name: subscription-number-in-the-path
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: no-subscription-existence-leak'
+    provenance:
+      kind: documented
+      source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+  - name: webhook-secret-header
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: webhook-secret-required'
+    provenance:
+      kind: documented
+      source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+  - name: body-size-and-rate
+    attacker_controllable: true
+    control_kinds:
+    - size
+    - rate
+    obligation_id: limit-requests-at-the-edge
+    caller_must_enforce: limit body size and request rate in front of Redmine
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- id: notified-entity
+  component: notification-processing
+  parameters:
+  - name: entity-id-and-type
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: templates-are-data'
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: attribute-values-used-in-text-templates
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    obligation_id: treat-entity-text-as-untrusted
+    caller_must_enforce: treat text in issues created from a broker as written by a stranger
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: location-value
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - object-topology
+    obligation_id: keep-redmine-gtt-current
+    caller_must_enforce: run a supported release of redmine_gtt, which converts the geometry
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: refersto-progress-and-statuslabel-in-a-federation-watch
+    attacker_controllable: true
+    control_kinds:
+    - data
+    obligation_id: treat-entity-text-as-untrusted
+    caller_must_enforce: treat text in issues created from a broker as written by a stranger
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: attribute-values-used-in-custom-fields
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: acts-as-configured-member'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/notification_processor.rb apply_custom_field_values comment
+- id: attachment-specification
+  component: attachment-download
+  parameters:
+  - name: attachment-url
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: attachment-host-allowlist'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  - name: dns-answer-for-the-host
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: attachment-address-check'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  - name: response-body-and-content-type
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    caller_must_enforce: 'none: attachment-type-and-size-limit'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  - name: file-name-and-description
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    obligation_id: treat-entity-text-as-untrusted
+    caller_must_enforce: treat text in issues created from a broker as written by a stranger
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: allowed-hosts-and-content-types
+    attacker_controllable: false
+    control_kinds:
+    - resource-name
+    obligation_id: list-only-hosts-you-trust
+    caller_must_enforce: list only hosts whose content you accept in Redmine
+    provenance:
+      kind: documented
+      source: doc/plugin_settings.md, Notification Attachment Downloads
+- id: subscription-form-and-rest-api
+  component: subscription-management
+  parameters:
+  - name: project-and-subscription-ids
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: subscription-management-permission'
+    provenance:
+      kind: documented
+      source: doc/api.md, opening section
+  - name: member-category-version-and-tracker-ids
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: associations-stay-in-project'
+    provenance:
+      kind: documented
+      source: app/models/subscription_template.rb associations_must_belong_to_project comment
+  - name: text-and-geometry-templates
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: templates-are-data'
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: id-of-the-broker-subscription
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: subscription-id-stays-in-its-url'
+    provenance:
+      kind: documented
+      source: app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment
+  - name: values-shown-in-the-copied-curl-command
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: copied-command-quoted'
+    provenance:
+      kind: documented
+      source: app/views/subscription_templates/copy.js.erb shellQuote comment
+  - name: broker-token-typed-for-one-request
+    attacker_controllable: false
+    control_kinds:
+    - x-identity
+    obligation_id: serve-redmine-over-https
+    caller_must_enforce: serve Redmine over https, because a relayed token passes through it
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: choice-of-connection-and-member
+    attacker_controllable: false
+    control_kinds:
+    - x-identity
+    obligation_id: grant-subscription-management-deliberately
+    caller_must_enforce: grant Manage Subscriptions only to people you trust with the connections and the members
+      of the project
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- id: registration-callback
+  component: subscription-management
+  parameters:
+  - name: api-key
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: subscription-management-permission'
+    provenance:
+      kind: documented
+      source: config/routes.rb registration comment
+  - name: id-of-the-broker-subscription
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: subscription-id-stays-in-its-url'
+    provenance:
+      kind: documented
+      source: app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment
+- id: sample-entity-for-the-preview
+  component: subscription-management
+  parameters:
+  - name: entity-type-typed-in-the-form
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: subscription-management-permission'
+    provenance:
+      kind: documented
+      source: app/controllers/subscription_templates_controller.rb preview comment
+  - name: entity-returned-by-the-broker
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    obligation_id: choose-brokers-you-trust
+    caller_must_enforce: configure only brokers you trust to answer in reasonable size and time
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- id: connection-form
+  component: broker-connections
+  parameters:
+  - name: broker-url-tenant-header-name-throttling
+    attacker_controllable: false
+    control_kinds:
+    - resource-name
+    - data
+    obligation_id: choose-brokers-you-trust
+    caller_must_enforce: configure only brokers you trust to answer in reasonable size and time
+    provenance:
+      kind: maintainer
+      date: 2026-12
+  - name: broker-token
+    attacker_controllable: false
+    control_kinds:
+    - x-identity
+    obligation_id: set-the-cipher-key
+    caller_must_enforce: set database_cipher_key before storing a token
+    provenance:
+      kind: documented
+      source: app/models/broker_connection.rb class comment
+- id: issue-save
+  component: issue-emission
+  parameters:
+  - name: issue-field-values
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: only-enabled-fields-published'
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, What is published
+  - name: private-flag
+    attacker_controllable: true
+    control_kinds:
+    - x-policy
+    caller_must_enforce: 'none: private-issue-not-sent'
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, Enabling emission
+  - name: project-and-tracker-of-the-issue-and-its-deletion
+    attacker_controllable: true
+    control_kinds:
+    - x-policy
+    caller_must_enforce: 'none: withdrawn-when-no-longer-published'
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, Enabling emission
+  - name: tracker-mapping-and-instance-identifier
+    attacker_controllable: false
+    control_kinds:
+    - x-policy
+    obligation_id: map-only-what-may-be-shared
+    caller_must_enforce: map only trackers and fields that everyone with access to the broker may read
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, Enabling emission
+- id: get-issue-entity
+  component: issue-emission
+  parameters:
+  - name: issue-id
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: entity-needs-issue-visibility'
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, Issues as NGSI-LD on demand
+- id: get-context-document
+  component: issue-emission
+  parameters:
+  - name: request-without-parameters
+    attacker_controllable: true
+    control_kinds:
+    - rate
+    obligation_id: limit-requests-at-the-edge
+    caller_must_enforce: limit body size and request rate in front of Redmine
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- id: get-federation-panel
+  component: federation-view
+  parameters:
+  - name: issue-id
+    attacker_controllable: true
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: panel-needs-issue-visibility'
+    provenance:
+      kind: documented
+      source: app/controllers/federation_controller.rb find_issue comment
+  - name: entity-id-stored-on-the-issue
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: entity-id-cannot-alter-query'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/federation_siblings.rb QUERYABLE_URN_PATTERN comment
+  - name: entities-of-other-organizations
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: broker-links-are-http'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/federation_siblings.rb safe_url comment
+contract_dimensions:
+- component: notification-endpoint
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: the only number is a record id
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: notification-endpoint
+  dimension: failure-atomicity
+  status: claimed
+  conditions: entities of one notification
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb process_entity comment
+  property_id: one-entity-does-not-stop-others
+- component: notification-endpoint
+  dimension: recursive-cyclic-topology
+  status: disclaimed
+  conditions: nesting is limited only by the JSON parser
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: notification-size-limit
+- component: notification-endpoint
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: notification-endpoint
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: the body is parsed as plain JSON data
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: notification-endpoint
+  dimension: reference-lifecycle
+  status: disclaimed
+  conditions: deliveries that arrive after the subscription changed
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: status-check-on-delivery
+- component: notification-endpoint
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: the endpoint keeps no state; see notification-processing
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/notification_processor.rb with_entity_lock comment
+- component: notification-endpoint
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: size, entity count
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: notification-size-limit
+- component: notification-endpoint
+  dimension: x-outbound-requests
+  status: not-applicable
+  conditions: makes no outbound call itself
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: notification-processing
+  dimension: numeric-domain
+  status: disclaimed
+  conditions: numbers are rendered as text; Redmine validates typed fields
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: number-range-checks
+- component: notification-processing
+  dimension: failure-atomicity
+  status: claimed
+  conditions: each entity on its own; a batch is not one transaction
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb process_entity comment
+  property_id: one-entity-does-not-stop-others
+- component: notification-processing
+  dimension: recursive-cyclic-topology
+  status: disclaimed
+  conditions: nesting is limited only by the JSON parser
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: notification-size-limit
+- component: notification-processing
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: notification-processing
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: templates and values are data
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: templates-are-data
+- component: notification-processing
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: the member, its user and the module are checked for each notification
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+  property_id: acts-as-configured-member
+- component: notification-processing
+  dimension: concurrency-reentrancy
+  status: claimed
+  conditions: threshold above 0
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/notification_processor.rb with_entity_lock comment
+  property_id: one-issue-inside-the-window
+- component: notification-processing
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: entity count, text length
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: notification-size-limit
+- component: notification-processing
+  dimension: x-outbound-requests
+  status: not-applicable
+  conditions: outbound calls belong to the two components it calls
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: no numeric input besides the length header
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: failure-atomicity
+  status: disclaimed
+  conditions: a failed file is skipped and the issue is saved
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: complete-processing-report
+- component: attachment-download
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: no nested input
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: the file is stored, not parsed
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: temporary file only
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: no shared state
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: attachment-download
+  dimension: resource-complexity
+  status: claimed
+  conditions: per file
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  property_id: attachment-type-and-size-limit
+- component: attachment-download
+  dimension: x-outbound-requests
+  status: claimed
+  conditions: every download
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  property_id: attachment-address-check
+- component: subscription-management
+  dimension: numeric-domain
+  status: disclaimed
+  conditions: thresholds and throttling accept large values
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: number-range-checks
+- component: subscription-management
+  dimension: failure-atomicity
+  status: disclaimed
+  conditions: the broker call and the stored state are two steps
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-kept-in-step
+- component: subscription-management
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: one level of settings
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: subscription-management
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: subscription-management
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: stored templates
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: templates-are-data
+- component: subscription-management
+  dimension: reference-lifecycle
+  status: disclaimed
+  conditions: a published subscription that is edited or deleted
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-kept-in-step
+- component: subscription-management
+  dimension: concurrency-reentrancy
+  status: disclaimed
+  conditions: two people publishing at the same moment
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: simultaneous-changes
+- component: subscription-management
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: broker calls per user
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: replay-and-rate-limits
+- component: subscription-management
+  dimension: x-outbound-requests
+  status: disclaimed
+  conditions: which broker a project may call
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: per-project-connections
+- component: broker-connections
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: throttling is a checked whole number
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: broker-connections
+  dimension: failure-atomicity
+  status: disclaimed
+  conditions: the connection and its tracker mappings are saved one after the other
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-kept-in-step
+- component: broker-connections
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: no nested input
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: broker-connections
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: broker-connections
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: plain columns
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: broker-connections
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: a connection in use by a subscription cannot be deleted
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: broker-connections
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: no shared state between calls
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: broker-connections
+  dimension: resource-complexity
+  status: claimed
+  conditions: per call
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/broker_http.rb OPEN_TIMEOUT comment
+  property_id: broker-call-timeouts
+- component: broker-connections
+  dimension: x-outbound-requests
+  status: disclaimed
+  conditions: broker URL
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: broker-address-restrictions
+- component: issue-emission
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: numbers are formatted, not computed on
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+- component: issue-emission
+  dimension: failure-atomicity
+  status: disclaimed
+  conditions: per issue and broker
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: emission-delivery
+- component: issue-emission
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: a parent is published as a reference, not nested
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+- component: issue-emission
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: issue-emission
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: writes JSON-LD and does not rebuild objects
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: issue-emission
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: an entity is removed when its issue is no longer published
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+  property_id: withdrawn-when-no-longer-published
+- component: issue-emission
+  dimension: concurrency-reentrancy
+  status: disclaimed
+  conditions: two saves of one issue at the same moment
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  property_id: simultaneous-changes
+- component: issue-emission
+  dimension: resource-complexity
+  status: claimed
+  conditions: per call
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/broker_http.rb OPEN_TIMEOUT comment
+  property_id: broker-call-timeouts
+- component: issue-emission
+  dimension: x-outbound-requests
+  status: claimed
+  conditions: only mapped connections are called
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+  property_id: emission-is-opt-in
+- component: federation-view
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: no numeric input
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: failure-atomicity
+  status: not-applicable
+  conditions: read-only
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat values only
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: callback-execution
+  status: not-applicable
+  conditions: accepts no code or callback
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: values are read from plain JSON
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: a lookup is cached for 60 seconds
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: no shared state besides the cache
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- component: federation-view
+  dimension: resource-complexity
+  status: claimed
+  conditions: per call
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/broker_http.rb OPEN_TIMEOUT comment
+  property_id: broker-call-timeouts
+- component: federation-view
+  dimension: x-outbound-requests
+  status: claimed
+  conditions: query text
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/federation_siblings.rb QUERYABLE_URN_PATTERN comment
+  property_id: entity-id-cannot-alter-query
+outputs:
+- component: notification-processing
+  channel: issues-notes-and-custom-field-values
+  taint: same-as-input
+  taint_provenance:
+    kind: maintainer
+    date: 2026-12
+  invariants:
+  - id: issues-notes-and-custom-field-values-invariant
+    statement: the author is the configured member
+    property_id: acts-as-configured-member
+    provenance:
+      kind: documented
+      source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+  downstream_must_not_assume:
+  - id: issues-notes-and-custom-field-values-assumption
+    statement: that the text or the location is true, or safe outside Redmine's own rendering
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: attachment-download
+  channel: attachments
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  invariants:
+  - id: attachments-invariant
+    statement: type and size are within the limits
+    property_id: attachment-type-and-size-limit
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+  downstream_must_not_assume:
+  - id: attachments-assumption
+    statement: that a file is harmless or that its type label is honest
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: notification-endpoint
+  channel: notification-answer
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb create comment
+  invariants:
+  - id: notification-answer-invariant
+    statement: a refused request learns nothing about the subscription
+    property_id: no-subscription-existence-leak
+    provenance:
+      kind: documented
+      source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+  downstream_must_not_assume:
+  - id: notification-answer-assumption
+    statement: that a 200 means every entity became an issue
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: subscription-management
+  channel: subscriptions-sent-to-the-broker
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: doc/subscription_template.md, Publishing
+  invariants: []
+  downstream_must_not_assume:
+  - id: subscriptions-sent-to-the-broker-assumption
+    statement: that the broker keeps the webhook secret from its other users
+    provenance:
+      kind: documented
+      source: doc/subscription_template.md, Publishing
+- component: broker-connections
+  channel: broker-requests-with-a-token
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/broker_http.rb class comment
+  invariants:
+  - id: broker-requests-with-a-token-invariant
+    statement: no extra headers
+    property_id: no-header-injection
+    provenance:
+      kind: documented
+      source: app/models/broker_connection.rb HEADER_NAME_PATTERN comment
+  downstream_must_not_assume:
+  - id: broker-requests-with-a-token-assumption
+    statement: that the connection is encrypted; that depends on the broker URL
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: issue-emission
+  channel: emitted-entities
+  taint: same-as-input
+  taint_provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+  invariants:
+  - id: emitted-entities-invariant
+    statement: only configured fields
+    property_id: only-enabled-fields-published
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, What is published
+  downstream_must_not_assume:
+  - id: emitted-entities-assumption
+    statement: that text is safe to render
+    provenance:
+      kind: documented
+      source: doc/issue_emission.md, Enabling emission
+- component: issue-emission
+  channel: context-document
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: app/controllers/fiware_contexts_controller.rb class comment
+  invariants:
+  - id: context-document-invariant
+    statement: no issue data
+    property_id: context-has-no-issue-data
+    provenance:
+      kind: documented
+      source: app/controllers/fiware_contexts_controller.rb class comment
+  downstream_must_not_assume:
+  - id: context-document-assumption
+    statement: that names in it are confidential
+    provenance:
+      kind: documented
+      source: app/controllers/fiware_contexts_controller.rb class comment
+- component: federation-view
+  channel: federation-panel-and-sibling-notes
+  taint: constrained
+  taint_provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/federation_siblings.rb safe_url comment
+  invariants:
+  - id: federation-panel-and-sibling-notes-invariant
+    statement: links are http or https
+    property_id: broker-links-are-http
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_fiware/federation_siblings.rb safe_url comment
+  downstream_must_not_assume:
+  - id: federation-panel-and-sibling-notes-assumption
+    statement: that the named organization wrote the entity
+    provenance:
+      kind: maintainer
+      date: 2026-12
+- component: notification-processing
+  channel: log-lines
+  taint: same-as-input
+  taint_provenance:
+    kind: maintainer
+    date: 2026-12
+  invariants: []
+  downstream_must_not_assume:
+  - id: log-lines-assumption
+    statement: that log lines are free of entity ids, URLs or broker text
+    provenance:
+      kind: maintainer
+      date: 2026-12
+adversaries:
+- name: unauthenticated-http-client
+  scope: in
+  capabilities:
+  - any-request-to-any-route
+  - reads-the-context-document
+  excluded_capabilities:
+  - knows-no-webhook-secret-and-holds-no-redmine-account
+  goals:
+  - create-or-change-issues
+  - learn-about-subscriptions
+  - exhaust-the-service
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+- name: entity-author
+  scope: in
+  capabilities:
+  - writes-any-value-into-an-entity-that-a-subscription-watches-without-a
+  excluded_capabilities:
+  - does-not-know-the-webhook-secret
+  - cannot-change-the-subscription
+  goals:
+  - inject-content-or-links
+  - make-the-server-fetch-an-address
+  - reach-another-issue
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/federation_siblings.rb QUERYABLE_URN_PATTERN comment
+- name: another-organization-on-the-same-broker
+  scope: in
+  capabilities:
+  - publishes-work-order-entities-that-point-at-the-same-source-entity
+  excluded_capabilities:
+  - cannot-change-redmine-settings
+  goals:
+  - misleading-notes-or-links
+  - suppress-the-creation-of-an-issue
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/federation_siblings.rb safe_url comment
+- name: signed-in-user-without-manage-subscriptions
+  scope: in
+  capabilities:
+  - a-session-or-api-key
+  - what-redmine-grants
+  excluded_capabilities:
+  - no-subscription-management
+  goals:
+  - read-or-change-subscriptions
+  - read-an-issue-they-cannot-see
+  - learn-a-token
+  provenance:
+    kind: documented
+    source: doc/api.md, opening section
+- name: subscription-manager
+  scope: in
+  capabilities:
+  - everything-manage-subscriptions-allows-in-their-own-projects
+  excluded_capabilities:
+  - not-an-administrator
+  - no-such-permission-in-other-projects
+  goals:
+  - learn-a-stored-token
+  - act-in-a-project-where-they-hold-no-permission
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: redmine-administrator
+  scope: out
+  capabilities:
+  - settings-connections-mappings-roles
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: server-or-database-operator
+  scope: out
+  capabilities:
+  - files-database-keys-logs
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- name: broker-operator
+  scope: out
+  capabilities:
+  - reads-and-changes-everything-on-the-broker-including-subscriptions-and
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: maintainer
+    date: 2026-12
+dependency_policy:
+  zero_runtime_dependencies: false
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+dependencies:
+- name: redmine-core
+  relied_on_for: sessions, API keys, CSRF checks, permissions, issue visibility, escaping and wiki rendering, attachment
+    storage, Redmine::Ciphering
+  relied_on_properties:
+  - authentication
+  - authorization
+  - csrf-protection
+  - issue-visibility
+  - wiki-output-sanitization
+  - attachment-storage
+  - ciphering
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: redmine_gtt
+  relied_on_for: converting GeoJSON to a geometry and storing it
+  relied_on_properties:
+  - geojson-conversion
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: deface
+  relied_on_for: inserting the plugin's parts into Redmine pages at boot
+  relied_on_properties:
+  - view-overrides
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: Gemfile
+- name: rgeo
+  relied_on_for: comparing a position with the project boundary
+  relied_on_properties:
+  - geometry-predicates
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/notification_processor.rb fence_contains? comment
+- name: postgresql-postgis
+  relied_on_for: storing issues and geometries, and locks between processes
+  relied_on_properties:
+  - bound-parameters
+  - transactions
+  - advisory-locks
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+- name: ruby-net-http-and-openssl
+  relied_on_for: HTTP requests and certificate checks
+  relied_on_properties:
+  - tls-verification
+  - connection-pinning
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+- name: context-broker-software
+  relied_on_for: keeping subscriptions and entities, and sending the webhook secret back only in its own notifications
+  relied_on_properties:
+  - subscription-delivery
+  - tenant-separation
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: maintainer
+    date: 2026-12
+build_policy:
+  security_relevant_flags_present: true
+  provenance:
+    kind: documented
+    source: doc/plugin_settings.md, Issue Emission
+build_flags:
+- name: rest-web-service
+  default: off in a fresh Redmine
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: subscription-management-permission
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/api.md, opening section
+  x-note: needed for the REST API and API keys; the same permission applies
+- name: module-gtt-fiware
+  default: 'off'
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: subscription-management-permission
+    effect: preserves
+  - property_id: acts-as-configured-member
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/project_settings.md, Modules; app/controllers/subscription_issues_controller.rb authenticate_webhook
+      comment
+  x-note: shows the FIWARE tab and makes the permission effective; without it notifications are refused
+- name: module-gtt-fiware-emission
+  default: 'off'
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: emission-is-opt-in
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/project_settings.md, Modules; doc/issue_emission.md, Enabling emission
+  x-note: the project-level decision to share issues; switching it off leaves what was published on the broker
+- name: permission-manage-subscriptions
+  default: granted to no role
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: subscription-management-permission
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Issue details
+  x-note: whoever holds it configures what is created in the project and as whom
+- name: instance-identifier
+  default: blank (emission off)
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: emission-is-opt-in
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/plugin_settings.md, Issue Emission
+  x-note: part of every emitted id; keep it stable
+- name: tracker-mapping
+  default: none; every optional field off
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: only-enabled-fields-published
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+  x-note: decides which trackers and fields are published
+- name: auth-mode
+  default: Stored
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: stored-token-not-shown
+    effect: preserves
+  - property_id: token-only-in-stored-mode
+    effect: preserves
+  provenance:
+    kind: documented
+    source: doc/broker_connections.md, Fields
+  x-note: decides where the broker token comes from; saving another mode removes a stored token
+- name: database-cipher-key
+  default: unset in a fresh Redmine
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: token-encrypted-with-cipher-key
+    effect: voids
+  provenance:
+    kind: documented
+    source: app/models/broker_connection.rb class comment
+  x-note: without it Redmine stores the token as plain text
+- name: attachment-hosts
+  default: none; the broker host is always allowed
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: attachment-host-allowlist
+    effect: narrows
+  provenance:
+    kind: documented
+    source: doc/plugin_settings.md, Notification Attachment Downloads
+  x-note: every host listed becomes a download source
+- name: attachment-content-types
+  default: images, PDF, plain text, CSV, JSON
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: attachment-type-and-size-limit
+    effect: narrows
+  provenance:
+    kind: documented
+    source: doc/plugin_settings.md, Notification Attachment Downloads
+  x-note: wildcards such as image/ are accepted
+- name: attachment-max-size
+  default: 5 MB in a fresh Redmine
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: attachment-type-and-size-limit
+    effect: narrows
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  x-note: with 0 the plugin stops at 25 MB, and Redmine then refuses the file
+- name: host-name
+  default: localhost:3000, http
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Publishing
+  x-note: callback URLs and the context document are built from it
+- name: plain-http-broker
+  default: allowed
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: maintainer
+    date: 2026-12
+  x-note: tokens and issue data then travel in clear
+properties_claimed:
+- id: webhook-secret-required
+  kind: authentication
+  components:
+  - notification-endpoint
+  tier: security-critical
+  conditions: a notification is processed only when its header carries the webhook secret of the subscription named
+    in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:203)
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+- id: no-subscription-existence-leak
+  kind: confidentiality
+  components:
+  - notification-endpoint
+  tier: security-critical
+  conditions: a missing subscription and a wrong secret both answer the same 401, so the endpoint does not reveal
+    which subscription numbers exist
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+- id: acts-as-configured-member
+  kind: integrity
+  components:
+  - notification-endpoint
+  - notification-processing
+  tier: security-critical
+  conditions: after the secret is accepted the request runs as the user behind the subscription's Create issues
+    as member (app/controllers/subscription_issues_controller.rb:151); that user is the author, must be active and
+    must hold Add issues in the project, the GTT FIWARE module must be enabled there, and custom field values are
+    applied with their field permissions
+  violation_symptoms:
+  - x-privilege-escalation
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
+- id: templates-are-data
+  kind: integrity
+  components:
+  - notification-processing
+  - subscription-management
+  tier: security-critical
+  conditions: a ${...} placeholder is a lookup in the entity, replaced once; the plugin runs neither a template
+    nor an entity value as code, and a placeholder inside an entity value is not expanded (lib/redmine_gtt_fiware/template_renderer.rb:16)
+  violation_symptoms:
+  - x-code-injection
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: one-issue-inside-the-window
+  kind: integrity
+  components:
+  - notification-processing
+  tier: correctness-only
+  conditions: with a threshold above 0, and unless the subscription is a federation watch, notifications for one
+    entity and subscription are handled one after the other, also when they arrive at the same moment, so they create
+    one issue inside the threshold window (lib/redmine_gtt_fiware/notification_processor.rb:97)
+  violation_symptoms:
+  - x-duplicate-issue
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/notification_processor.rb with_entity_lock comment
+- id: one-entity-does-not-stop-others
+  kind: availability
+  components:
+  - notification-endpoint
+  - notification-processing
+  tier: correctness-only
+  conditions: once the body was read as valid JSON, an entity that raises an error is logged and skipped, and the
+    other entities of the same notification are still handled (app/controllers/subscription_issues_controller.rb:81)
+  violation_symptoms:
+  - x-lost-entity
+  provenance:
+    kind: documented
+    source: app/controllers/subscription_issues_controller.rb process_entity comment
+- id: attachment-host-allowlist
+  kind: confidentiality
+  components:
+  - attachment-download
+  tier: security-critical
+  conditions: a file is downloaded only over https and only from the broker's host or a host an administrator listed;
+    redirects are not followed
+  violation_symptoms:
+  - x-ssrf
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+- id: attachment-address-check
+  kind: confidentiality
+  components:
+  - attachment-download
+  tier: security-critical
+  conditions: every address the host resolves to is checked before connecting, addresses recognised as non-public
+    are refused (lib/redmine_gtt_fiware/attachment_fetcher.rb:143), and the connection is pinned to the checked
+    address
+  violation_symptoms:
+  - x-ssrf
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+- id: attachment-type-and-size-limit
+  kind: resource-bound
+  components:
+  - attachment-download
+  tier: security-critical
+  conditions: 'the answer''s content type must be on the allowed list, and the download stops once it passes Redmine''s
+    attachment size limit, or 25 MB when that setting is 0. Threshold: that size for each file; the number of files
+    is the number the subscription defines'
+  violation_symptoms:
+  - unbounded-allocation
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
+- id: subscription-management-permission
+  kind: authentication
+  components:
+  - subscription-management
+  tier: security-critical
+  conditions: listing, reading, changing, previewing, publishing and deleting subscriptions, in the browser and
+    over the REST API, needs Manage Subscriptions in the project and the module enabled there; the registration
+    callback checks the same permission for the user its API key belongs to
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: doc/api.md, opening section
+- id: associations-stay-in-project
+  kind: integrity
+  components:
+  - subscription-management
+  tier: security-critical
+  conditions: a subscription can only name a member and an issue category of its own project, a version shared with
+    it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:363)
+  violation_symptoms:
+  - x-cross-project-reference
+  provenance:
+    kind: documented
+    source: app/models/subscription_template.rb associations_must_belong_to_project comment
+- id: subscription-id-stays-in-its-url
+  kind: integrity
+  components:
+  - subscription-management
+  tier: security-critical
+  conditions: an id of a broker subscription is stored only when it consists of characters that stay inside one
+    segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:104)
+  violation_symptoms:
+  - x-cross-project-reference
+  provenance:
+    kind: documented
+    source: app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment
+- id: copied-command-quoted
+  kind: output-sanitization
+  components:
+  - subscription-management
+  tier: security-critical
+  conditions: every value in the copied curl command is quoted for a POSIX shell, so a value cannot add a command
+    (app/views/subscription_templates/copy.js.erb:7)
+  violation_symptoms:
+  - x-command-injection
+  provenance:
+    kind: documented
+    source: app/views/subscription_templates/copy.js.erb shellQuote comment
+- id: state-changes-use-post
+  kind: integrity
+  components:
+  - subscription-management
+  - broker-connections
+  tier: security-critical
+  conditions: every action that changes state is a POST, PATCH, PUT or DELETE route covered by Redmine's CSRF check
+    for browser sessions; the two JSON callbacks accept no browser session as proof
+  violation_symptoms:
+  - x-csrf
+  provenance:
+    kind: documented
+    source: config/routes.rb route comments
+- id: subscription-values-escaped
+  kind: output-sanitization
+  components:
+  - subscription-management
+  tier: security-critical
+  conditions: subscription and connection values are escaped inside the JavaScript answers of the publish, unpublish
+    and copy actions, so they cannot run script in the browser of another subscription manager
+  violation_symptoms:
+  - xss
+  provenance:
+    kind: documented
+    source: commit 5632be5 message
+- id: connections-admin-only
+  kind: authentication
+  components:
+  - broker-connections
+  tier: security-critical
+  conditions: only an administrator can open the connection pages or create, change or delete a connection (app/controllers/broker_connections_controller.rb:12),
+    and connections are not part of the REST API; subscription managers see the names, standards and authentication
+    modes of connections and the broker URLs their project uses
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: doc/api.md, opening section
+- id: stored-token-not-shown
+  kind: confidentiality
+  components:
+  - broker-connections
+  - subscription-management
+  tier: security-critical
+  conditions: 'a stored broker token is never sent back to a browser: the connection form leaves the field empty
+    (app/views/broker_connections/_form.html.erb:34) and the copied command shows <token> instead'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: doc/project_settings.md, The FIWARE tab; app/controllers/broker_connections_controller.rb broker_connection_params
+      comment
+- id: token-only-in-stored-mode
+  kind: confidentiality
+  components:
+  - broker-connections
+  - issue-emission
+  - federation-view
+  tier: security-critical
+  conditions: calls that no user starts, such as emission and federation queries, use a token only when the connection
+    is in Stored mode (app/models/broker_connection.rb:93), and saving a connection in another mode removes the
+    stored token
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: doc/broker_connections.md, Fields
+- id: token-encrypted-with-cipher-key
+  kind: confidentiality
+  components:
+  - broker-connections
+  tier: security-critical
+  conditions: a stored token is encrypted in the database with Redmine's own ciphering when database_cipher_key
+    is set (app/models/broker_connection.rb:76)
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: app/models/broker_connection.rb class comment
+- id: no-header-injection
+  kind: integrity
+  components:
+  - broker-connections
+  tier: correctness-only
+  conditions: the tenant, the service path and the token header name accept only the characters their standards
+    allow, so a connection cannot add extra headers to a broker request
+  violation_symptoms:
+  - x-header-injection
+  provenance:
+    kind: documented
+    source: app/models/broker_connection.rb HEADER_NAME_PATTERN comment
+- id: broker-call-timeouts
+  kind: resource-bound
+  components:
+  - broker-connections
+  - issue-emission
+  - federation-view
+  tier: correctness-only
+  conditions: 'a broker call gives up after 5 seconds to connect or 10 seconds without data (lib/redmine_gtt_fiware/broker_http.rb:45).
+    Threshold: those two numbers for each attempt, and a read or delete may be tried twice; the total time of a
+    slow answer is not bounded'
+  violation_symptoms:
+  - hang
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/broker_http.rb OPEN_TIMEOUT comment
+- id: emission-is-opt-in
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: no issue is sent to a broker until an administrator set the instance identifier and mapped the tracker
+    on an NGSI-LD connection, and the project enabled the emission module
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: private-issue-not-sent
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: saving a private issue never sends its content to a broker (lib/redmine_gtt_fiware/emitter.rb:162).
+    Updating or deleting one sends only the request to delete its entity, which holds the instance identifier and
+    the issue number
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: withdrawn-when-no-longer-published
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: when a published issue becomes private, moves to a project or tracker that is not published on a connection,
+    or is deleted, alone or with its project, the plugin asks the broker to delete its entity (lib/redmine_gtt_fiware/emitter.rb:83)
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: only-enabled-fields-published
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: an emitted entity carries the always-published terms the documentation lists, plus only the optional
+    fields and custom fields the tracker mapping switches on
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+- id: entity-needs-issue-visibility
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: GET /fiware/issues/:id/entity answers 404 for an issue the caller cannot see, as for a missing one
+    (app/controllers/fiware_entities_controller.rb:40)
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: test/functional/fiware_entities_controller_test.rb, visibility test
+- id: entity-respects-its-reader
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: the entity that GET /fiware/issues/:id/entity returns leaves out custom fields the caller may not
+    see and a parent issue the caller cannot see (lib/redmine_gtt_fiware/issue_entity.rb:174)
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/issue_entity.rb viewer comment
+- id: context-has-no-issue-data
+  kind: confidentiality
+  components:
+  - issue-emission
+  tier: security-critical
+  conditions: the public context document contains only what an administrator configured for publication, never
+    issue data
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: app/controllers/fiware_contexts_controller.rb class comment
+- id: emission-failure-does-not-block
+  kind: availability
+  components:
+  - issue-emission
+  tier: correctness-only
+  conditions: a broker that fails or refuses is logged and the issue is saved normally
+  violation_symptoms:
+  - crash
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: panel-needs-issue-visibility
+  kind: confidentiality
+  components:
+  - federation-view
+  tier: security-critical
+  conditions: the panel answers 404 unless the caller can see the issue (app/controllers/federation_controller.rb:32)
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: app/controllers/federation_controller.rb find_issue comment
+- id: entity-id-cannot-alter-query
+  kind: integrity
+  components:
+  - federation-view
+  tier: security-critical
+  conditions: an entity id is put into a broker query only when it contains characters that cannot end the quoted
+    value or change the query (lib/redmine_gtt_fiware/federation_siblings.rb:57)
+  violation_symptoms:
+  - x-query-injection
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/federation_siblings.rb QUERYABLE_URN_PATTERN comment
+- id: broker-links-are-http
+  kind: output-sanitization
+  components:
+  - federation-view
+  tier: security-critical
+  conditions: a link taken from another organization's entity is shown only when it is an http or https URL, and
+    the panel escapes every other value
+  violation_symptoms:
+  - xss
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_fiware/federation_siblings.rb safe_url comment
+properties_disclaimed:
+- id: entity-authenticity
+  components:
+  - notification-processing
+  - federation-view
+  conditions: Any proof that an entity is true, or of who wrote it. the secret shows that the message came through
+    the subscription, not who wrote the entity; the authorship checks of acts-as-configured-member are not covered
+    by this row
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: webhook-secret-hidden-from-managers-and-broker
+  components:
+  - subscription-management
+  - notification-endpoint
+  conditions: Hiding the webhook secret from the broker that must send it or from people who may manage the subscription.
+    the secret is included when publishing; other project members and other projects are not covered by this row
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: replay-and-rate-limits
+  components:
+  - notification-endpoint
+  - subscription-management
+  - issue-emission
+  - federation-view
+  conditions: Replay detection for notifications, or a rate limit on any route. stated
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: notification-size-limit
+  components:
+  - notification-endpoint
+  - notification-processing
+  conditions: A limit on the size of a notification, on the number of entities in it, on its nesting, or on the
+    length of rendered text. stated; the web server in front sets the limit
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: one-issue-per-entity
+  components:
+  - notification-processing
+  conditions: One issue per entity. A notification outside the threshold window creates another issue, and a threshold
+    of 0 creates one every time. stated; a second issue inside the window is not covered by this row
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Issue details
+- id: entity-text-escaping
+  components:
+  - notification-processing
+  conditions: 'Escaping or filtering of entity text before it is stored in a subject, description, note or custom
+    field. stated: Redmine escapes and formats it as it does text typed by a user'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: per-project-connections
+  components:
+  - subscription-management
+  - broker-connections
+  conditions: Limits on which projects may use a connection. A user who manages subscriptions in any project can
+    choose any connection. stated; the token itself stays covered by stored-token-not-shown
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: limits-on-member-choice
+  components:
+  - subscription-management
+  conditions: Limits on which project member a subscription manager may choose as the author. stated; members of
+    other projects stay covered by associations-stay-in-project
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: encryption-without-cipher-key
+  components:
+  - broker-connections
+  conditions: 'Encryption of a stored token when Redmine''s database_cipher_key is unset. stated: plain text is
+    the fallback'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: app/models/broker_connection.rb class comment
+- id: broker-address-restrictions
+  components:
+  - broker-connections
+  conditions: Restrictions on where a broker URL may point. An administrator may name an internal address, because
+    brokers often run on a private network. stated; attachment downloads stay covered by attachment-address-check
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: broker-answer-size-limit
+  components:
+  - broker-connections
+  - subscription-management
+  - federation-view
+  conditions: A limit on the size of a broker's answer. stated; attachment downloads stay covered by attachment-type-and-size-limit
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: transport-security
+  components:
+  - notification-endpoint
+  - broker-connections
+  - issue-emission
+  - federation-view
+  conditions: Confidentiality or integrity of notifications and broker calls made over plain http. stated; attachment
+    downloads require https
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: emission-delivery
+  components:
+  - issue-emission
+  conditions: Automatic retry of a failed broker call. The failure is logged. one failed call that creates or updates
+    an entity; a failed removal belongs to entities-left-on-the-broker
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: entities-left-on-the-broker
+  components:
+  - issue-emission
+  conditions: 'Removal of entities that were left on the broker: those of issues that were private, moved or deleted
+    under version 3.4.0 or earlier; those whose removal failed; those of a project or tracker whose publishing was
+    switched off; those of an archived project; and those published before the instance identifier or the connection
+    was changed or deleted. stated: the documentation gives a command for private issues, and the operator deletes
+    the others on the broker; a failed removal is repeated only when a private issue is updated again'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: confidentiality-on-the-broker
+  components:
+  - issue-emission
+  conditions: 'Control over the broker''s own access rules. stated: other systems on the broker can read what is
+    published; what the plugin publishes stays covered by §1.11'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, opening section
+- id: assignee-anonymity
+  components:
+  - issue-emission
+  conditions: 'Anonymity of a published assignee. The id is stable and points at one user. stated: the id is published
+    instead of the name, and only when switched on'
+  tier: correctness-only
+  false_friend: true
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+- id: context-names-confidentiality
+  components:
+  - issue-emission
+  conditions: 'Confidentiality of the subtype names, custom field terms, and the names of mapped trackers and published
+    custom fields in the public context document. stated: the document is public on purpose'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: app/controllers/fiware_contexts_controller.rb class comment
+- id: status-check-on-delivery
+  components:
+  - notification-endpoint
+  conditions: 'A check of the stored status or expiry when a notification arrives. Both are sent to the broker when
+    the subscription is published; a subscription set to inactive afterwards still creates issues while the broker
+    keeps sending. stated: a deleted subscription is refused, and the stored member, module and mapping decide'
+  tier: correctness-only
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: complete-processing-report
+  components:
+  - notification-endpoint
+  - attachment-download
+  conditions: 'A full report of what was not processed. A 200 answer does not mean that every entity became an issue,
+    and a file that could not be downloaded is skipped while the issue is saved. stated: failures are in the log'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: number-range-checks
+  components:
+  - notification-processing
+  - subscription-management
+  conditions: 'Checks for unusual numbers beyond those of Redmine, for example very large values in thresholds or
+    in typed custom fields. stated: Redmine validates typed fields'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: broker-kept-in-step
+  components:
+  - subscription-management
+  - broker-connections
+  conditions: 'Changes on the broker when a published subscription is edited or deleted in Redmine, or saving a
+    connection and its tracker mappings in one step. stated: unpublish before deleting; after editing, unpublish
+    and publish again'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: simultaneous-changes
+  components:
+  - subscription-management
+  - issue-emission
+  conditions: A fixed order when two people publish one subscription, or save one issue, at the same moment. The
+    later call to reach the broker decides what is on it. stated; simultaneous notifications stay covered by one-issue-inside-the-window
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: equal-response-time
+  components:
+  - notification-endpoint
+  - issue-emission
+  - federation-view
+  conditions: Equal response time for an existing and a missing subscription or issue. stated
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: maintainer
+    date: 2026-12
+downstream_responsibilities:
+- id: limit-requests-at-the-edge
+  component: notification-endpoint
+  statement: Limit body size and request rate in front of Redmine.
+  enforces:
+  - limit-requests-at-the-edge
+  - notification-size-limit
+  - replay-and-rate-limits
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: serve-and-call-over-https
+  component: broker-connections
+  statement: Use https for Redmine and for every broker URL, and set the Redmine host name and protocol to the public
+    address.
+  enforces:
+  - serve-redmine-over-https
+  - transport-security
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: set-the-cipher-key
+  component: broker-connections
+  statement: Set database_cipher_key before storing a broker token.
+  enforces:
+  - set-the-cipher-key
+  - token-encrypted-with-cipher-key
+  provenance:
+    kind: documented
+    source: app/models/broker_connection.rb class comment
+- id: grant-subscription-management-deliberately
+  component: subscription-management
+  statement: Grant Manage Subscriptions deliberately. It decides what is created in the project, as which member,
+    and through which connection.
+  enforces:
+  - grant-subscription-management-deliberately
+  - per-project-connections
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: use-a-dedicated-member
+  component: notification-processing
+  statement: Use a dedicated user with just the needed permissions for Create issues as, not an administrator.
+  enforces:
+  - acts-as-configured-member
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Issue details
+- id: choose-brokers-you-trust
+  component: broker-connections
+  statement: Connect only to brokers you trust, and give the token no more rights than the plugin needs.
+  enforces:
+  - choose-brokers-you-trust
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: map-only-what-may-be-shared
+  component: issue-emission
+  statement: Map only trackers and fields that may be shared with everyone who can read the broker.
+  enforces:
+  - map-only-what-may-be-shared
+  - confidentiality-on-the-broker
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: remove-entities-left-on-the-broker
+  component: issue-emission
+  statement: Remove old entities from the broker after an update from version 3.4.0 or earlier, and after switching
+    publishing off or changing the instance identifier or a connection. The documentation of issue emission has
+    a command for private issues.
+  enforces:
+  - entities-left-on-the-broker
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, Enabling emission
+- id: list-only-hosts-you-trust
+  component: attachment-download
+  statement: List only hosts you trust as additional attachment sources.
+  enforces:
+  - list-only-hosts-you-trust
+  provenance:
+    kind: documented
+    source: doc/plugin_settings.md, Notification Attachment Downloads
+- id: treat-entity-text-as-untrusted
+  component: notification-processing
+  statement: Treat issues created from a broker as written by a stranger, also in anything that reads them from
+    Redmine.
+  enforces:
+  - treat-entity-text-as-untrusted
+  - entity-authenticity
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: keep-redmine-gtt-current
+  component: notification-processing
+  statement: Keep Redmine and redmine_gtt up to date.
+  enforces:
+  - keep-redmine-gtt-current
+  provenance:
+    kind: maintainer
+    date: 2026-12
+known_misuses:
+- id: administrator-as-issue-member
+  components:
+  - notification-processing
+  pattern: Choosing an administrator as Create issues as
+  safer_alternative: a dedicated user with just the needed permissions
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Issue details
+- id: stored-token-without-cipher-key
+  components:
+  - broker-connections
+  pattern: Storing a token while database_cipher_key is unset
+  safer_alternative: set the key first
+  provenance:
+    kind: documented
+    source: app/models/broker_connection.rb class comment
+- id: publishing-personal-fields
+  components:
+  - issue-emission
+  pattern: Switching on Assignee or Description for a broker that others read
+  safer_alternative: publish only the fields the other side needs
+  provenance:
+    kind: documented
+    source: doc/issue_emission.md, What is published
+- id: relying-on-an-entity-as-proof
+  components:
+  - notification-processing
+  pattern: Treating an issue from a notification as a confirmed fact
+  safer_alternative: check the source before acting on it
+  provenance:
+    kind: maintainer
+    date: 2026-12
+known_non_findings:
+- id: csrf-on-json-callbacks
+  components:
+  - subscription-management
+  symptom: x-csrf
+  tool_pattern: a scanner reports that CSRF protection is missing on the registration callback
+  conditions: the route is the JSON registration callback, which accepts an API key and no browser session
+  discharged_by:
+  - state-changes-use-post
+  provenance:
+    kind: documented
+    source: config/routes.rb registration comment
+- id: public-context-document
+  components:
+  - issue-emission
+  symptom: info-leak
+  tool_pattern: GET /fiware/task-context.jsonld answers without sign-in
+  conditions: the answer holds only subtype names, custom field terms, and the names of mapped trackers and published
+    custom fields
+  discharged_by:
+  - context-names-confidentiality
+  provenance:
+    kind: documented
+    source: app/controllers/fiware_contexts_controller.rb class comment
+- id: placeholder-in-copied-command
+  components:
+  - subscription-management
+  symptom: credential-leak
+  tool_pattern: the copied command contains a token header
+  conditions: the value is the text <token> and not a real token
+  discharged_by:
+  - stored-token-not-shown
+  provenance:
+    kind: documented
+    source: doc/project_settings.md, The FIWARE tab
+dispositions:
+- VALID
+- VALID-HARDENING
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'BY-DESIGN: property-disclaimed'
+- KNOWN-NON-FINDING
+- MODEL-GAP
+disposition_precedence:
+- KNOWN-NON-FINDING
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'BY-DESIGN: property-disclaimed'
+- VALID
+- VALID-HARDENING
+- MODEL-GAP
