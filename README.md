@@ -68,6 +68,12 @@ npm test
 The GTT Project appreciates any [contributions](https://github.com/gtt-project/.github/blob/main/CONTRIBUTING.md)!
 Feel free to contact us for [reporting problems and support](https://github.com/gtt-project/.github/blob/main/CONTRIBUTING.md).
 
+## Security
+
+Please report vulnerabilities privately, as described in
+[SECURITY.md](SECURITY.md). The [threat model](threat-model.md) describes
+what the plugin protects and what it leaves to the operator.
+
 ## Version History
 
 See [all releases](https://github.com/gtt-project/redmine_gtt_fiware/releases)
