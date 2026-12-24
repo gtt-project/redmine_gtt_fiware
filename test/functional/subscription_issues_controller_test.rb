@@ -839,4 +839,24 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
       end
     end
   end
+
+  # The same when the move happens while the notification is processed.
+  def test_an_issue_moved_out_of_reach_meanwhile_is_not_updated
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    target = Project.generate!(is_public: false)
+    moved = false
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, _entity|
+      Issue.where(id: issue.id).update_all(['project_id = ?, lock_version = lock_version + 1', target.id]) unless moved
+      moved = true
+    end
+
+    assert_no_difference -> { issue.journals.count } do
+      assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
+    assert_response :success
+  end
 end

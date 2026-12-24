@@ -227,11 +227,14 @@ module RedmineGttFiware
     end
 
     # Somebody may edit the issue while the notification is processed. The
-    # update is then applied once more, to the current version of the issue.
+    # update is then applied once more, to the current version of the issue. If
+    # the edit moved the issue out of the member's reach, a new one is created,
+    # as for an issue that was moved before.
     def process_update(issue, entity)
       apply_update(issue, entity)
     rescue ActiveRecord::StaleObjectError
-      apply_update(Issue.find(issue.id), entity)
+      current = Issue.find(issue.id)
+      updatable?(current) ? apply_update(current, entity) : process_create(entity)
     end
 
     def apply_update(issue, entity)
