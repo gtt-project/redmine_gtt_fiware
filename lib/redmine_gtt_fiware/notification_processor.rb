@@ -228,20 +228,32 @@ module RedmineGttFiware
 
     # Somebody may edit the issue while the notification is processed. The
     # update is then applied once more, to the current version of the issue. If
-    # the edit moved the issue out of the member's reach, a new one is created,
-    # as for an issue that was moved before.
+    # the edit moved the issue out of the member's reach or deleted it, a new one
+    # is created, as for an issue that was moved before.
     def process_update(issue, entity)
       apply_update(issue, entity)
     rescue ActiveRecord::StaleObjectError
-      current = Issue.find(issue.id)
-      updatable?(current) ? apply_update(current, entity) : process_create(entity)
+      current = Issue.find_by(id: issue.id)
+      current && updatable?(current) ? apply_update(current, entity) : process_create(entity)
     end
 
     def apply_update(issue, entity)
       journal = issue.init_journal(User.current, render(@template.notes, entity))
       apply_updated_geometry(issue, entity, journal)
       build_attachments(issue, entity)
-      Result.new(issue: issue, created: false, saved: issue.save)
+      Result.new(issue: issue, created: false, saved: save_unchanged(issue))
+    end
+
+    # Rails compares lock_version only when the issue row itself is written, which
+    # is not the case for an update that just adds a note. The row stays locked
+    # until the update is saved. The commit is still inside Emitter.suppress.
+    def save_unchanged(issue)
+      Issue.transaction do
+        stored = Issue.lock.where(id: issue.id).pick(:lock_version)
+        raise ActiveRecord::StaleObjectError.new(issue, 'update') if stored != issue.lock_version
+
+        issue.save
+      end
     end
 
     def build_issue(entity)

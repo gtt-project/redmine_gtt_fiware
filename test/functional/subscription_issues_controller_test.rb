@@ -840,16 +840,23 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     end
   end
 
+  # Runs the block once, while the next notification is processed.
+  def during_the_next_update
+    done = false
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, _entity|
+      yield unless done
+      done = true
+    end
+  end
+
   # The same when the move happens while the notification is processed.
   def test_an_issue_moved_out_of_reach_meanwhile_is_not_updated
     @template.update_columns(threshold_create: 3600)
     post_notification
     issue = Issue.order(:id).last
     target = Project.generate!(is_public: false)
-    moved = false
-    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, _entity|
-      Issue.where(id: issue.id).update_all(['project_id = ?, lock_version = lock_version + 1', target.id]) unless moved
-      moved = true
+    during_the_next_update do
+      Issue.where(id: issue.id).update_all(['project_id = ?, lock_version = lock_version + 1', target.id])
     end
 
     assert_no_difference -> { issue.journals.count } do
@@ -858,5 +865,19 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
       end
     end
     assert_response :success
+  end
+
+  def test_an_issue_deleted_meanwhile_is_created_again
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    during_the_next_update { Issue.find(issue.id).destroy }
+
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :success
+    assert_not Issue.exists?(issue.id)
+    assert_equal issue.fiware_entity, Issue.order(:id).last.fiware_entity
   end
 end
