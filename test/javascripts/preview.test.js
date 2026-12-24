@@ -53,6 +53,17 @@ describe('live preview', () => {
     expect(body.subject).toBe('${type} ${id}');
   });
 
+  it('sends what decides the NGSI-LD context', () => {
+    document.body.insertAdjacentHTML('beforeend',
+      '<input id="subscription_template_context" value="https://example.com/c.jsonld">' +
+      '<input type="hidden" name="subscription_template[federation_watch]" value="0">' +
+      '<input type="checkbox" name="subscription_template[federation_watch]" value="1" checked>');
+    clickPreview();
+    const body = JSON.parse(calls[0].options.body);
+    expect(body.context).toBe('https://example.com/c.jsonld');
+    expect(body.federation_watch).toBe(true);
+  });
+
   it('renders the rendered fields as text, never as HTML', async () => {
     clickPreview();
     calls[0].respond({

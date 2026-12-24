@@ -31,6 +31,7 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
       issue_priority_id: IssuePriority.first.id,
       member_id: 1 # jsmith on project 1 (Manager)
     )
+    Project.find(1).enable_module!('gtt_fiware')
   end
 
   # One raw NGSIv2 entity as the broker sends it inside the notification's
@@ -723,5 +724,119 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_equal 'image/png', issue.attachments.first.content_type
   ensure
     tempfile&.close!
+  end
+
+  def test_one_failing_entity_does_not_lose_the_others
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, entity|
+      raise 'internal detail' if entity.id == 'urn:bad'
+
+      true
+    end
+    assert_difference 'Issue.count', 1 do
+      post_notification(entities: [entity('id' => 'urn:bad'), entity])
+    end
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)['created']
+  end
+
+  def test_create_answers_500_without_details_when_every_entity_raises
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_issue).raises('internal detail')
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :internal_server_error
+    assert_not_includes response.body, 'internal detail'
+  end
+
+  def test_create_ignores_an_entity_without_a_usable_id
+    assert_difference 'Issue.count', 1 do
+      post_notification(entities: [entity('id' => { 'a' => 1 }), entity('id' => "urn:x\u0000y"), entity])
+    end
+    assert_response :success
+  end
+
+  # A broker would send the notes again if one broken entity made this a 500.
+  def test_a_watch_that_wrote_a_note_is_a_success_despite_a_broken_entity
+    result = RedmineGttFiware::NotificationProcessor::Result
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:process)
+                                           .returns(result.new(federated: 1)).then.raises(StandardError, 'broken')
+    post_notification(entities: [entity, entity('id' => 'urn:x:2')])
+    assert_response :success
+  end
+
+  def test_create_accepts_nul_characters_in_values
+    post_notification(entities: [entity('temperature' => { 'value' => "3\u00000" })])
+    assert_response :success
+    assert_equal 'Temperature is 30', Issue.order(id: :desc).first.description
+  end
+
+  def test_create_cuts_a_subject_that_is_too_long
+    @template.update_column(:subject, '${temperature}')
+    post_notification(entities: [entity('temperature' => { 'value' => 'x' * 300 })])
+    assert_response :success
+    assert_equal 255, Issue.order(id: :desc).first.subject.length
+  end
+
+  def test_update_is_applied_again_when_the_issue_was_edited_meanwhile
+    post_notification
+    issue = Issue.order(id: :desc).first
+    edited = false
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:build_attachments).with do |_issue, _entity|
+      Issue.find(issue.id).update!(subject: 'Edited by a person') unless edited
+      edited = true
+    end
+
+    assert_no_difference 'Issue.count' do
+      post_notification(entities: [entity('temperature' => { 'value' => 31 })])
+    end
+    assert_response :success
+    issue.reload
+    assert_equal 'Edited by a person', issue.subject
+    assert_equal ['Latest reading: 31'], issue.journals.map(&:notes).compact_blank
+  end
+
+  def test_a_copied_issue_does_not_take_over_the_updates
+    post_notification
+    original = Issue.order(id: :desc).first
+    copy = Issue.new.copy_from(original)
+    copy.save!
+    copy.update_columns(created_on: original.created_on + 1)
+    assert_equal original.fiware_entity, copy.fiware_entity
+
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_equal 1, original.reload.journals.count
+    assert_equal 0, copy.reload.journals.where.not(notes: [nil, '']).count
+  end
+
+  def test_create_rejects_a_locked_member
+    User.find(2).update_columns(status: User::STATUS_LOCKED)
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :forbidden
+  end
+
+  def test_create_rejects_when_the_module_is_disabled
+    Project.find(1).disable_module!('gtt_fiware')
+    assert_no_difference 'Issue.count' do
+      post_notification
+    end
+    assert_response :forbidden
+  end
+
+  # Moving an issue out of the member's reach ends the updates.
+  def test_an_issue_moved_out_of_reach_is_not_updated
+    @template.update_columns(threshold_create: 3600)
+    post_notification
+    issue = Issue.order(:id).last
+    issue.update_columns(project_id: Project.generate!(is_public: false).id)
+
+    assert_no_difference -> { issue.journals.count } do
+      assert_difference 'Issue.count', 1 do
+        post_notification
+      end
+    end
   end
 end

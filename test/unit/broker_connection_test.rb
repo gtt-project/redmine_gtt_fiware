@@ -224,4 +224,24 @@ class BrokerConnectionTest < ActiveSupport::TestCase
 
     assert_equal({}, connection_with('NGSIv2', 'https://h.example.com').tenant_headers)
   end
+
+  def test_only_the_stored_mode_has_a_server_token
+    connection = BrokerConnection.create!(name: 'Token', standard: 'NGSI-LD', url: 'https://broker.example.com',
+                                          auth_mode: 'stored', auth_token: 'tok')
+    assert_equal 'tok', connection.server_token
+
+    # Records saved before the token was cleared on a mode change.
+    connection.update_column(:auth_mode, 'browser')
+    assert_nil connection.server_token
+  end
+
+  def test_leaving_the_stored_mode_removes_the_token
+    connection = BrokerConnection.create!(name: 'Token', standard: 'NGSI-LD', url: 'https://broker.example.com',
+                                          auth_mode: 'stored', auth_token: 'tok')
+    connection.update!(name: 'Renamed')
+    assert_equal 'tok', connection.reload.auth_token
+
+    connection.update!(auth_mode: 'proxied')
+    assert_nil connection.reload.read_attribute(:auth_token)
+  end
 end

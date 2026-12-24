@@ -23,7 +23,8 @@ module RedmineGttFiware
     # `federated` counts local issues annotated by a federation-watch
     # notification (#70, 4c) - like suppression, deliberate successful
     # handling with no issue of its own.
-    Result = Struct.new(:issue, :created, :saved, :suppressed, :federated, keyword_init: true) do
+    # `error` holds the exception when the caller had to give up on an entity.
+    Result = Struct.new(:issue, :created, :saved, :suppressed, :federated, :error, keyword_init: true) do
       def created?
         created == true
       end
@@ -46,6 +47,10 @@ module RedmineGttFiware
     # subscription's context, so a GTT work order arrives as Issue (redmine
     # subject), Task (datamodels.jp) or the full IRI.
     WORK_ORDER_TYPES = EmissionVocabulary::TYPE_NAMES
+
+    # Issue#subject's maximum length in core. A longer rendered subject is cut,
+    # because failing validation would lose the issue.
+    SUBJECT_LIMIT = 255
 
     def initialize(template, logger: Rails.logger)
       @template = template
@@ -74,8 +79,34 @@ module RedmineGttFiware
     private
 
     def create_or_update(entity)
-      existing = find_recent_issue(entity)
-      existing ? process_update(existing, entity) : process_create(entity)
+      with_entity_lock(entity) do
+        existing = find_recent_issue(entity)
+        existing ? process_update(existing, entity) : process_create(entity)
+      end
+    end
+
+    # Two notifications for the same entity can arrive at the same moment.
+    # Without the lock both find no recent issue and both create one. A session
+    # level lock is used because a surrounding transaction would postpone the
+    # after_commit emission past Emitter.suppress. If the connection is lost,
+    # PostgreSQL releases the lock by itself.
+    def with_entity_lock(entity)
+      return yield if entity.id.blank? || @template.threshold_create.to_i <= 0
+
+      key = Issue.connection.quote("gtt_fiware:#{@template.id}:#{entity.id}")
+      Issue.connection.execute("SELECT pg_advisory_lock(hashtextextended(#{key}, 0))")
+      begin
+        yield
+      ensure
+        release_entity_lock(key)
+      end
+    end
+
+    # Never raises, so it cannot hide the error that ended the block.
+    def release_entity_lock(key)
+      Issue.connection.execute("SELECT pg_advisory_unlock(hashtextextended(#{key}, 0))")
+    rescue ActiveRecord::ActiveRecordError => e
+      @logger.warn "[FIWARE] Could not release the entity lock: #{e.message}"
     end
 
     # A new notification for an entity already turned into an issue within the
@@ -89,7 +120,13 @@ module RedmineGttFiware
         .where(fiware_entity: entity.id, subscription_template_id: @template.id)
         .where('created_on >= ?', Time.now - window.seconds)
         .order(created_on: :desc)
-        .first
+        .detect { |issue| updatable?(issue) }
+    end
+
+    # An issue that was moved to another project is only updated while the
+    # member can still see it there.
+    def updatable?(issue)
+      issue.project_id == @template.project_id || issue.visible?(User.current)
     end
 
     def process_create(entity)
@@ -126,6 +163,10 @@ module RedmineGttFiware
         @logger.warn "[FIWARE] Sibling note on issue ##{issue.id} could not be saved: " \
                      "#{issue.errors.full_messages.join(', ')}"
       end
+    rescue StandardError => e
+      # The issue itself is saved. Failing here would make the broker send the
+      # notification again.
+      @logger.warn "[FIWARE] Sibling note on issue ##{issue.id} failed: #{e.class}: #{e.message}"
     end
 
     # Federation push updates (#70, 4c): the notified entity is a foreign
@@ -185,7 +226,15 @@ module RedmineGttFiware
       FederationSiblings.new(@template.broker_connection).for_entity(entity.id)
     end
 
+    # Somebody may edit the issue while the notification is processed. The
+    # update is then applied once more, to the current version of the issue.
     def process_update(issue, entity)
+      apply_update(issue, entity)
+    rescue ActiveRecord::StaleObjectError
+      apply_update(Issue.find(issue.id), entity)
+    end
+
+    def apply_update(issue, entity)
       journal = issue.init_journal(User.current, render(@template.notes, entity))
       apply_updated_geometry(issue, entity, journal)
       build_attachments(issue, entity)
@@ -196,7 +245,7 @@ module RedmineGttFiware
       issue = Issue.new
       issue.project = @template.project
       issue.tracker = @template.tracker
-      issue.subject = render(@template.subject, entity)
+      issue.subject = render(@template.subject, entity).to_s.truncate(SUBJECT_LIMIT)
       issue.description = render(@template.description, entity)
       issue.is_private = @template.is_private
       issue.status = @template.issue_status

@@ -339,4 +339,15 @@ class SubscriptionRequestTest < ActiveSupport::TestCase
     assert_not p.key?('notificationTrigger')
     assert_not p.key?('expiresAt')
   end
+
+  # Ids stored before they were validated, so without the setter.
+  def test_the_subscription_url_never_leaves_the_collection
+    { '../entities/urn:x:1' => '%2E%2E%2Fentities%2Furn%3Ax%3A1', '..' => '%2E%2E', 'a?b' => 'a%3Fb',
+      '%2e%2e%2fentities' => '%2E%2E%2Fentities',
+      'urn%3Angsi-ld%3ASubscription%3A1' => 'urn:ngsi-ld:Subscription:1' }.each do |id, segment|
+      request = build('NGSI-LD')
+      request.instance_variable_get(:@template).send(:write_attribute, :subscription_id, id)
+      assert_equal "/ngsi-ld/v1/subscriptions/#{segment}", request.subscription_url[%r{/ngsi-ld.*}]
+    end
+  end
 end

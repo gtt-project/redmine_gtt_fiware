@@ -210,6 +210,7 @@ en:
   link_to_sync_hint: "Check the subscription on the broker and update the local status"
   subscription_synced: "Subscription synchronized with the broker"
   subscription_sync_removed: "The subscription no longer exists on the broker; the stored subscription ID was cleared"
+  subscription_template_invalid: "Not published, please edit the subscription first: %{errors}"
   subscription_sync_no_subscription: "This subscription has not been published to the broker yet"
   subscription_sync_error: "Could not query the broker to synchronize the subscription. Check the authorization token and try again."
   link_to_unpublish_hint: "Unpublish subscription to broker"

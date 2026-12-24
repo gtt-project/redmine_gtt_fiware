@@ -31,7 +31,22 @@ Three things must be configured; nothing is published until all are in place.
    settings. Emission is a separate module from the subscriptions module on
    purpose: sharing issue data with a broker is an explicit decision.
 
-Private issues are never emitted. If the broker is unreachable, the failure is
+Private issues are never emitted. When an issue becomes private, is moved to
+a project or tracker that is not published, or is deleted, its entity is
+removed from the broker. A removal that failed is repeated when the private
+issue is updated again. Earlier versions left these entities on the broker. To
+remove those of private issues, run this once in the Redmine folder:
+
+```sh
+bundle exec rails runner -e production 'Issue.where(is_private: true).find_each { |issue| RedmineGttFiware::Emitter.withdraw(issue) }'
+```
+
+Entities that stay on the broker, and have to be deleted there, are those of
+issues that were moved or deleted with an earlier version, or while the broker
+could not be reached, and those of a project or tracker whose publishing was
+switched off.
+
+If the broker is unreachable, the failure is
 logged and the issue is saved normally. Absent values are left out, never
 sent as empty.
 

@@ -64,9 +64,13 @@ module RedmineGttFiware
     # mapping may be nil for pull-side rendering (#4): the representation is
     # then the always-emitted properties alone - no subtype, no exposed
     # attributes.
-    def initialize(issue, mapping = nil)
+    # viewer: the user the entity is shown to; what this user may not see on
+    # the issue is left out. nil for emission, where the admin's mapping alone
+    # decides what is published.
+    def initialize(issue, mapping = nil, viewer: nil)
       @issue = issue
       @mapping = mapping
+      @viewer = viewer
     end
 
     def to_h
@@ -142,7 +146,9 @@ module RedmineGttFiware
     end
 
     def task_parent
-      relationship(self.class.urn(@issue.parent)) if @issue.parent
+      return if @issue.parent.nil? || (@viewer && !@issue.parent.visible?(@viewer))
+
+      relationship(self.class.urn(@issue.parent))
     end
 
     # A Relationship to the assigned user or group, never a name. Publishing
@@ -165,6 +171,7 @@ module RedmineGttFiware
       exposed.each_with_object({}) do |(cf_id, term), result|
         custom_field = custom_fields[cf_id]
         next unless custom_field
+        next if @viewer && !custom_field.visible_by?(@issue.project, @viewer)
 
         value = custom_property(custom_field)
         result[term] = value if value

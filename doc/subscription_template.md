@@ -33,7 +33,8 @@ visible fields.
   `${attrs.temperature.value}`.
 - **Preview with a sample entity**: renders the subject and description
   against a real entity fetched from the broker, before anything is saved or
-  published.
+  published. On NGSI-LD connections the type is looked up with the
+  subscription's `@context`.
 
 ## Filters
 
@@ -63,7 +64,8 @@ hidden, the status list offers what the tracker's workflow allows for the
   existing issue instead of creating a new one.
 - **Threshold (h)**: within this window, repeated notifications for the same
   entity update the first issue (adding the notes) instead of creating
-  duplicates. `0` creates a new issue every time.
+  duplicates. `0` creates a new issue every time. A copy of the issue never
+  receives these updates, only the original does.
 - **Issue geometry**: the entity's location, a custom GeoJSON template, or
   none. New subscriptions default to the entity's location.
 - **Attachments**: URLs (with `${...}` placeholders) downloaded and attached
@@ -96,7 +98,7 @@ hidden, the status list offers what the tracker's workflow allows for the
 - **Federation** and **Federation watch**: see [Federation](federation.md).
 - **Throttling (s)**: overrides the connection's throttling.
 - **Subscription ID**: set automatically when publishing; shown for
-  reference.
+  reference. It can belong to one subscription template only.
 
 ## Publishing
 
