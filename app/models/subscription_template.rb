@@ -97,6 +97,13 @@ class SubscriptionTemplate < ApplicationRecord
   # either (present? is false for both).
   validates :alteration_types, inclusion: { in: ALTERATION_TYPES, message: :invalid_alteration_types }, allow_nil: true
 
+  # The id is inserted into broker URLs that are called with the connection's
+  # token. It may therefore only hold characters that stay inside one path
+  # segment, and it must not belong to another template.
+  SUBSCRIPTION_ID_PATTERN = /\A(?!\.+\z)[A-Za-z0-9._~:-]{1,255}\z/
+  validates :subscription_id, format: { with: SUBSCRIPTION_ID_PATTERN }, uniqueness: true,
+                              allow_blank: true, if: :subscription_id_changed?
+
   validates :name, presence: true, uniqueness: { scope: :project_id, case_sensitive: true }
   validates :subject, presence: true
   validates :description, presence: true
@@ -126,6 +133,16 @@ class SubscriptionTemplate < ApplicationRecord
 
   def self.generate_webhook_secret
     SecureRandom.hex(WEBHOOK_SECRET_BYTES)
+  end
+
+  # Brokers may percent-encode the id in the Location header.
+  def subscription_id=(value)
+    super(value.is_a?(String) ? self.class.decode_subscription_id(value).presence : value)
+  end
+
+  # Bytes that are not valid UTF-8 are replaced, which fails the format check.
+  def self.decode_subscription_id(value)
+    Rack::Utils.unescape_path(value.scrub).dup.force_encoding(Encoding::UTF_8).scrub
   end
 
   def broker_url

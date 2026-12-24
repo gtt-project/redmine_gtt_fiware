@@ -113,6 +113,7 @@ class AttachmentFetcherTest < ActiveSupport::TestCase
       ff02::1
       2001:2::1
       ::ffff:10.0.0.1
+      ::ffff:0:10.0.0.1
     ].each do |address|
       fetcher = build_fetcher(resolver: FakeResolver.new('broker.example.com' => [address]))
       assert_rejected fetcher, 'https://broker.example.com/file.png', /non-public address/

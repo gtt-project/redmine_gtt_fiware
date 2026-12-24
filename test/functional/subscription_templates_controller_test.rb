@@ -117,6 +117,15 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_includes response.body, ESCAPED_INJECTION
   end
 
+  # The command is pasted into a shell, so every argument with data goes
+  # through shellQuote.
+  def test_copy_quotes_every_argument_for_the_shell
+    get :copy, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+    assert_response :success
+    assert_includes response.body, %q{"--data-binary " + shellQuote(prettifiedJson)}
+    assert_no_match(/(-H|POST|--data-binary) '/, response.body)
+  end
+
   # For a stored connection there is no browser token box: the copied curl
   # command carries a <token> placeholder in the connection's token header,
   # and the decrypted token itself never reaches the browser.

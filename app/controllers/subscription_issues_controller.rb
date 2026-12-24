@@ -141,8 +141,10 @@ class SubscriptionIssuesController < ApplicationController
     # downstream permission checks (visibility, custom fields) use it. The
     # member or its user may have been removed since the template was created,
     # so guard against a nil user instead of raising a 500.
+    # Permission checks alone do not notice a locked user or a project that
+    # no longer uses this module.
     member_user = @subscription_template.member&.user
-    unless member_user
+    unless member_user&.active? && @subscription_template.project.module_enabled?(:gtt_fiware)
       render json: { error: 'Not authorized to create issues' }, status: :forbidden
       return
     end

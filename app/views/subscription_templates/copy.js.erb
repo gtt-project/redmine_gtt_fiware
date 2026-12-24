@@ -2,12 +2,18 @@
 var jsonPayload = JSON.parse('<%= raw j(@json_payload) %>');
 var prettifiedJson = JSON.stringify(jsonPayload, null, 2);
 
-var command = "curl -i -X POST '<%= raw j(@broker_url) %>' \\\n" +
-                "-H 'Content-Type: <%= raw j(@subscription_request.content_type) %>' \\\n" +
+// Everything below is data (template texts, header values, the token), so each
+// argument is quoted for the shell it will be pasted into.
+function shellQuote(text) {
+  return "'" + String(text).replace(/'/g, "'\\''") + "'";
+}
+
+var command = "curl -i -X POST " + shellQuote('<%= raw j(@broker_url) %>') + " \\\n" +
+                "-H " + shellQuote('Content-Type: <%= raw j(@subscription_request.content_type) %>') + " \\\n" +
                 <% @subscription_request.tenant_headers.each do |name, value| %>
-                "-H '<%= raw j(name) %>: <%= raw j(value) %>' \\\n" +
+                "-H " + shellQuote('<%= raw j(name) %>: <%= raw j(value) %>') + " \\\n" +
                 <% end %>
-                "--data-binary '" + prettifiedJson + "'";
+                "--data-binary " + shellQuote(prettifiedJson);
 
 // Same connection-defined token header scheme as publish.js.erb (#99).
 // The token box only exists for browser/proxied connections; for a stored
@@ -15,18 +21,13 @@ var command = "curl -i -X POST '<%= raw j(@broker_url) %>' \\\n" +
 // <token> placeholder instead of the secret.
 var tokenBox = document.getElementById('subscription_auth_token');
 var authToken = tokenBox ? tokenBox.value : '';
-if (authToken) {
-  command += " \\\n-H '<%= raw j(@subscription_template.broker_connection.token_header_name) %>: " +
-             "<%= raw j(@subscription_template.broker_connection.token_value_prefix) %>" + authToken + "'";
-}
 <% if @subscription_template.broker_connection.stored_auth? && @subscription_template.broker_connection.auth_token.present? %>
-else {
-  command += " \\\n-H '<%= raw j(@subscription_template.broker_connection.token_header_name) %>: " +
-             "<%= raw j(@subscription_template.broker_connection.token_value_prefix) %><token>'";
-}
+authToken = authToken || '<token>';
 <% end %>
-
-console.log(command);
+if (authToken) {
+  command += " \\\n-H " + shellQuote('<%= raw j(@subscription_template.broker_connection.token_header_name) %>: ' +
+             '<%= raw j(@subscription_template.broker_connection.token_value_prefix) %>' + authToken);
+}
 
 // Function to copy command to clipboard
 function copyToClipboard(command) {

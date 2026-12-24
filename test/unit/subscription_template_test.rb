@@ -499,4 +499,29 @@ class SubscriptionTemplateTest < ActiveSupport::TestCase
     template.comment = 'edited'
     assert template.valid?, template.errors.full_messages.join(', ')
   end
+
+  def test_the_subscription_id_must_stay_inside_one_path_segment
+    template = SubscriptionTemplate.create!(valid_attributes)
+    ['../entities/urn:x:1', '..', 'a/b', 'a?b', 'a#b', '%2e%2e%2fentities', "a\nb", 'a%252Fb', '%FF'].each do |id|
+      template.subscription_id = id
+      assert_not template.valid?, id
+      assert template.errors[:subscription_id].present?, id
+    end
+    ['5f3e8c1b2a', 'urn:ngsi-ld:Subscription:1', 'sub_1.2~3', '', nil].each do |id|
+      template.subscription_id = id
+      assert template.valid?, "#{id.inspect}: #{template.errors.full_messages.join(', ')}"
+    end
+  end
+
+  def test_an_encoded_subscription_id_is_stored_decoded
+    template = SubscriptionTemplate.create!(valid_attributes(subscription_id: 'urn%3Angsi-ld%3ASubscription%3A1'))
+    assert_equal 'urn:ngsi-ld:Subscription:1', template.subscription_id
+  end
+
+  def test_a_subscription_id_belongs_to_one_template
+    SubscriptionTemplate.create!(valid_attributes(subscription_id: 'sub-1'))
+    other = SubscriptionTemplate.create!(valid_attributes(name: 'Other'))
+    other.subscription_id = 'sub-1'
+    assert_not other.valid?
+  end
 end
