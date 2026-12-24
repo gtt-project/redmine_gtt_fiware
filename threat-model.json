@@ -1,12 +1,12 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/gtt-project/redmine_gtt_fiware",
-  "commit": "3a4e82a0c80401b05ee0eae8a74e98e851d7ddb9",
+  "commit": "f0aab526330938e8ce856e9a0f618250fc3408db",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "A Redmine plugin that connects Redmine to FIWARE context brokers (NGSIv2 and NGSI-LD): notifications about entities become issues or update them, and a project can publish its own issues to a broker as NGSI-LD entities.",
   "confidence": {
-    "documented": 249,
+    "documented": 251,
     "inferred": 0
   },
   "components": [
@@ -322,7 +322,7 @@
       "parameter": "id-of-the-broker-subscription",
       "attacker_controllable": "yes",
       "component": "subscription-management",
-      "caller_must_enforce": "none: subscription-id-stays-in-its-url",
+      "caller_must_enforce": "none: subscription-id-stays-in-its-url, stored-token-only-for-own-subscriptions",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment"
     },
@@ -367,7 +367,7 @@
       "parameter": "id-of-the-broker-subscription",
       "attacker_controllable": "yes",
       "component": "subscription-management",
-      "caller_must_enforce": "none: subscription-id-stays-in-its-url",
+      "caller_must_enforce": "none: subscription-id-stays-in-its-url, stored-token-only-for-own-subscriptions",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment"
     },
@@ -554,7 +554,7 @@
     {
       "name": "auth-mode",
       "default": "Stored",
-      "effect": "preserves stored-token-not-shown; preserves token-only-in-stored-mode",
+      "effect": "preserves stored-token-not-shown; preserves token-only-in-stored-mode; preserves stored-token-only-for-own-subscriptions",
       "discouraged": false,
       "provenance": "documented",
       "source": "doc/broker_connections.md, Fields"
@@ -594,10 +594,10 @@
     {
       "name": "host-name",
       "default": "localhost:3000, http",
-      "effect": "no effect on claimed properties",
+      "effect": "narrows stored-token-only-for-own-subscriptions",
       "discouraged": false,
       "provenance": "documented",
-      "source": "doc/subscription_template.md, Publishing"
+      "source": "doc/subscription_template.md, Publishing and Subscription options"
     },
     {
       "name": "plain-http-broker",
@@ -628,7 +628,7 @@
       "property": "webhook-secret-required",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "a notification is processed only when its header carries the webhook secret of the subscription named in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:203)",
+      "conditions": "a notification is processed only when its header carries the webhook secret of the subscription named in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:204)",
       "provenance": "documented",
       "source": "app/controllers/subscription_issues_controller.rb authenticate_webhook comment"
     },
@@ -655,6 +655,14 @@
       "conditions": "a ${...} placeholder is a lookup in the entity, replaced once; the plugin runs neither a template nor an entity value as code, and a placeholder inside an entity value is not expanded (lib/redmine_gtt_fiware/template_renderer.rb:16)",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
+    },
+    {
+      "property": "updates-need-a-visible-issue",
+      "violation_symptom": "x-privilege-escalation",
+      "severity_tier": "security",
+      "conditions": "a notification, also one of a federation watch, updates an existing issue only when the configured member can see it, or is its author and it is still in the project of the subscription (lib/redmine_gtt_fiware/notification_processor.rb:129); when somebody edits, moves or deletes the issue during the update, this is noticed and checked once more, and the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:264). The check is about seeing the issue; the member needs no permission to edit it",
+      "provenance": "documented",
+      "source": "doc/subscription_template.md, Issue details; doc/federation.md, Status updates from other organizations; lib/redmine_gtt_fiware/notification_processor.rb updatable? and save_unchanged comments"
     },
     {
       "property": "one-issue-inside-the-window",
@@ -708,15 +716,23 @@
       "property": "associations-stay-in-project",
       "violation_symptom": "x-cross-project-reference",
       "severity_tier": "security",
-      "conditions": "a subscription can only name a member and an issue category of its own project, a version shared with it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:363)",
+      "conditions": "a subscription can only name a member and an issue category of its own project, a version shared with it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:364)",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb associations_must_belong_to_project comment"
+    },
+    {
+      "property": "stored-token-only-for-own-subscriptions",
+      "violation_symptom": "x-cross-project-reference",
+      "severity_tier": "security",
+      "conditions": "with a token stored on the connection, Unpublish and Synchronize read the subscription from the broker first and go on only when it was published from this template; the webhook secret decides, or the callback URL when the broker does not show the secret (lib/redmine_gtt_fiware/subscription_request.rb:47). Both actions still tell whether an id exists on the broker",
+      "provenance": "documented",
+      "source": "doc/subscription_template.md, Subscription options; lib/redmine_gtt_fiware/subscription_request.rb created_for_template? comment; lib/redmine_gtt_fiware/subscription_sync.rb call comment"
     },
     {
       "property": "subscription-id-stays-in-its-url",
       "violation_symptom": "x-cross-project-reference",
       "severity_tier": "security",
-      "conditions": "an id of a broker subscription is stored only when it consists of characters that stay inside one segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:104)",
+      "conditions": "an id of a broker subscription is stored only when it consists of characters that stay inside one segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:105)",
       "provenance": "documented",
       "source": "app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment"
     },
@@ -926,7 +942,7 @@
     },
     {
       "property": "per-project-connections",
-      "reason": "Limits on which projects may use a connection. A user who manages subscriptions in any project can choose any connection. stated; the token itself stays covered by stored-token-not-shown",
+      "reason": "Limits on which projects may use a connection. A user who manages subscriptions in any project can choose any connection. stated; the token itself stays covered by stored-token-not-shown, and reading or removing a broker subscription that was not published from the template by stored-token-only-for-own-subscriptions",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -1065,7 +1081,7 @@
     "Set database_cipher_key before storing a broker token.",
     "Grant Manage Subscriptions deliberately. It decides what is created in the project, as which member, and through which connection.",
     "Use a dedicated user with just the needed permissions for Create issues as, not an administrator.",
-    "Connect only to brokers you trust, and give the token no more rights than the plugin needs.",
+    "Connect only to brokers you trust, and give the token no more rights than the plugin needs. A stored token has to be able to read subscriptions.",
     "Map only trackers and fields that may be shared with everyone who can read the broker.",
     "Remove old entities from the broker after an update from version 3.4.0 or earlier, and after switching publishing off or changing the instance identifier or a connection. The documentation of issue emission has a command for private issues.",
     "List only hosts you trust as additional attachment sources.",
@@ -1098,7 +1114,7 @@
     {
       "reported_as": "a scanner reports that CSRF protection is missing on the registration callback",
       "why_safe": "Covers subscription-management; symptom 'x-csrf'. Exact-match conditions (§1.15): the route is the JSON registration callback, which accepts an API key and no browser session.",
-      "cites": "properties_provided[13]",
+      "cites": "properties_provided[15]",
       "suppression": "the route is the JSON registration callback, which accepts an API key and no browser session"
     },
     {
@@ -1110,7 +1126,7 @@
     {
       "reported_as": "the copied command contains a token header",
       "why_safe": "Covers subscription-management; symptom 'credential-leak'. Exact-match conditions (§1.15): the value is the text `<token>` and not a real token.",
-      "cites": "properties_provided[16]",
+      "cites": "properties_provided[18]",
       "suppression": "the value is the text <token> and not a real token"
     }
   ],

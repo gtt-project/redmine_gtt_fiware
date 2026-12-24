@@ -1,12 +1,12 @@
 # Derived index of threat-model.md; the prose is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_fiware
-prose_version: threat-model.md@sha256:dc2cf7a2dcfa5c1b10121070eceec84cc59cc442e92e934b9535a37900fd64da
+prose_version: threat-model.md@sha256:dbbe908186fbf461900886bf5785dfa0eab10f073d0f0a951aff399613bad31c
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 137
-  maintainer: 112
+  documented: 140
+  maintainer: 111
   inferred: 0
   assumption: 0
 generation:
@@ -342,7 +342,7 @@ entry_points:
     attacker_controllable: true
     control_kinds:
     - resource-name
-    caller_must_enforce: 'none: subscription-id-stays-in-its-url'
+    caller_must_enforce: 'none: subscription-id-stays-in-its-url, stored-token-only-for-own-subscriptions'
     provenance:
       kind: documented
       source: app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment
@@ -388,7 +388,7 @@ entry_points:
     attacker_controllable: true
     control_kinds:
     - resource-name
-    caller_must_enforce: 'none: subscription-id-stays-in-its-url'
+    caller_must_enforce: 'none: subscription-id-stays-in-its-url, stored-token-only-for-own-subscriptions'
     provenance:
       kind: documented
       source: app/models/subscription_template.rb SUBSCRIPTION_ID_PATTERN comment
@@ -631,7 +631,7 @@ contract_dimensions:
 - component: notification-processing
   dimension: reference-lifecycle
   status: claimed
-  conditions: the member, its user and the module are checked for each notification
+  conditions: 'the member, its user and the module are checked for each notification; the issue: updates-need-a-visible-issue'
   provenance:
     kind: documented
     source: app/controllers/subscription_issues_controller.rb authenticate_webhook comment
@@ -639,7 +639,7 @@ contract_dimensions:
 - component: notification-processing
   dimension: concurrency-reentrancy
   status: claimed
-  conditions: threshold above 0
+  conditions: 'threshold above 0; an issue edited during an update: updates-need-a-visible-issue'
   provenance:
     kind: documented
     source: lib/redmine_gtt_fiware/notification_processor.rb with_entity_lock comment
@@ -1338,7 +1338,8 @@ dependencies:
     kind: documented
     source: lib/redmine_gtt_fiware/attachment_fetcher.rb class comment
 - name: context-broker-software
-  relied_on_for: keeping subscriptions and entities, and sending the webhook secret back only in its own notifications
+  relied_on_for: keeping subscriptions and entities, and showing the webhook secret only in its own notifications
+    and to callers whose token may read the subscription
   relied_on_properties:
   - subscription-delivery
   - tenant-separation
@@ -1348,8 +1349,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: maintainer
-    date: 2026-12
+    kind: documented
+    source: doc/subscription_template.md, Subscription options and Publishing
 build_policy:
   security_relevant_flags_present: true
   provenance:
@@ -1434,6 +1435,8 @@ build_flags:
     effect: preserves
   - property_id: token-only-in-stored-mode
     effect: preserves
+  - property_id: stored-token-only-for-own-subscriptions
+    effect: preserves
   provenance:
     kind: documented
     source: doc/broker_connections.md, Fields
@@ -1484,13 +1487,16 @@ build_flags:
   x-note: with 0 the plugin stops at 25 MB, and Redmine then refuses the file
 - name: host-name
   default: localhost:3000, http
-  security_relevant: false
+  security_relevant: true
   maintainer_stance: supported
-  affects_properties: []
+  affects_properties:
+  - property_id: stored-token-only-for-own-subscriptions
+    effect: narrows
   provenance:
     kind: documented
-    source: doc/subscription_template.md, Publishing
-  x-note: callback URLs and the context document are built from it
+    source: doc/subscription_template.md, Publishing and Subscription options
+  x-note: callback URLs and the context document are built from it; with a stored token and a broker that hides
+    the webhook secret, Unpublish and Synchronize work only while they are unchanged
 - name: plain-http-broker
   default: allowed
   security_relevant: false
@@ -1507,7 +1513,7 @@ properties_claimed:
   - notification-endpoint
   tier: security-critical
   conditions: a notification is processed only when its header carries the webhook secret of the subscription named
-    in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:203)
+    in the URL; a blank secret on either side never matches, and the comparison takes constant time (app/models/subscription_template.rb:204)
   violation_symptoms:
   - x-auth-bypass
   provenance:
@@ -1553,6 +1559,22 @@ properties_claimed:
   provenance:
     kind: maintainer
     date: 2026-12
+- id: updates-need-a-visible-issue
+  kind: integrity
+  components:
+  - notification-processing
+  tier: security-critical
+  conditions: a notification, also one of a federation watch, updates an existing issue only when the configured
+    member can see it, or is its author and it is still in the project of the subscription (lib/redmine_gtt_fiware/notification_processor.rb:129);
+    when somebody edits, moves or deletes the issue during the update, this is noticed and checked once more, and
+    the update is given up when it changes again (lib/redmine_gtt_fiware/notification_processor.rb:264). The check
+    is about seeing the issue; the member needs no permission to edit it
+  violation_symptoms:
+  - x-privilege-escalation
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Issue details; doc/federation.md, Status updates from other organizations;
+      lib/redmine_gtt_fiware/notification_processor.rb updatable? and save_unchanged comments
 - id: one-issue-inside-the-window
   kind: integrity
   components:
@@ -1636,19 +1658,34 @@ properties_claimed:
   - subscription-management
   tier: security-critical
   conditions: a subscription can only name a member and an issue category of its own project, a version shared with
-    it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:363)
+    it and, when the tracker is chosen, a tracker the project uses (app/models/subscription_template.rb:364)
   violation_symptoms:
   - x-cross-project-reference
   provenance:
     kind: documented
     source: app/models/subscription_template.rb associations_must_belong_to_project comment
+- id: stored-token-only-for-own-subscriptions
+  kind: integrity
+  components:
+  - subscription-management
+  tier: security-critical
+  conditions: with a token stored on the connection, Unpublish and Synchronize read the subscription from the broker
+    first and go on only when it was published from this template; the webhook secret decides, or the callback URL
+    when the broker does not show the secret (lib/redmine_gtt_fiware/subscription_request.rb:47). Both actions still
+    tell whether an id exists on the broker
+  violation_symptoms:
+  - x-cross-project-reference
+  provenance:
+    kind: documented
+    source: doc/subscription_template.md, Subscription options; lib/redmine_gtt_fiware/subscription_request.rb created_for_template?
+      comment; lib/redmine_gtt_fiware/subscription_sync.rb call comment
 - id: subscription-id-stays-in-its-url
   kind: integrity
   components:
   - subscription-management
   tier: security-critical
   conditions: an id of a broker subscription is stored only when it consists of characters that stay inside one
-    segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:104)
+    segment of a URL path, and when no other subscription in this Redmine holds it (app/models/subscription_template.rb:105)
   violation_symptoms:
   - x-cross-project-reference
   provenance:
@@ -1975,7 +2012,8 @@ properties_disclaimed:
   - subscription-management
   - broker-connections
   conditions: Limits on which projects may use a connection. A user who manages subscriptions in any project can
-    choose any connection. stated; the token itself stays covered by stored-token-not-shown
+    choose any connection. stated; the token itself stays covered by stored-token-not-shown, and reading or removing
+    a broker subscription that was not published from the template by stored-token-only-for-own-subscriptions
   tier: security-critical
   false_friend: true
   provenance:
@@ -2205,7 +2243,8 @@ downstream_responsibilities:
     source: doc/subscription_template.md, Issue details
 - id: choose-brokers-you-trust
   component: broker-connections
-  statement: Connect only to brokers you trust, and give the token no more rights than the plugin needs.
+  statement: Connect only to brokers you trust, and give the token no more rights than the plugin needs. A stored
+    token has to be able to read subscriptions.
   enforces:
   - choose-brokers-you-trust
   provenance:
