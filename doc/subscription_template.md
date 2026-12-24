@@ -103,7 +103,9 @@ hidden, the status list offers what the tracker's workflow allows for the
   reference. It can belong to one subscription template only. With a token
   stored on the connection, *Synchronize* and *Unpublish* only work on a
   subscription that was published from this template: Redmine asks the broker
-  for it first and compares the webhook secret or the callback URL.
+  for it first and compares the webhook secret, or the callback URL when the
+  broker does not show the secret. The token needs permission to read
+  subscriptions.
 
 ## Publishing
 

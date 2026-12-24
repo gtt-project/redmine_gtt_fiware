@@ -60,7 +60,7 @@ POSTs with `201` + `Location`, and speaks CORS.
    | stored publish | `POST` with `Authorization: Bearer stored-secret-789`, Ruby user-agent, no Origin |
    | relayed publish | `POST` with `Authorization: Bearer <typed token>`, Ruby user-agent (server relays; token not stored) |
    | browser publish | `OPTIONS` preflight, then `POST` **from the browser** (browser user-agent + `Origin` header) with `X-Api-Key: <typed token>` — the custom token header (#99) |
-   | each unpublish | matching `DELETE` with the same auth header from the same side |
+   | each unpublish | matching `DELETE` with the same auth header from the same side; for the stored connection a `GET` of the subscription comes first |
 
    Also check in Redmine: each publish stores a `fake-sub-N` subscription id
    (browser mode reports it back through a PATCH), each unpublish clears it to

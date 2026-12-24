@@ -84,9 +84,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self._log()
         # The plugin compares the subscription with what it published.
-        subscription = Handler.subscriptions.get(self.path.split('/')[-1], {})
-        body = json.dumps({**subscription, 'status': 'active'}).encode()
-        self.send_response(200)
+        subscription = Handler.subscriptions.get(self.path.split('/')[-1])
+        body = json.dumps({**(subscription or {}), 'status': 'active'}).encode()
+        self.send_response(404 if subscription is None else 200)
         self._cors()
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

@@ -339,9 +339,11 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     foreign = remote_subscription
     foreign['notification']['httpCustom'] = {
       'url' => 'https://other.example.com/notify',
-      'headers' => { 'X-Gtt-Webhook-Secret' => 'other-secret' }
+      'headers' => { 'X-Gtt-Webhook-Secret' => 'a' * 64 }
     }
-    [foreign, {}, [], nil, { 'notification' => 'x' }, { 'notification' => { 'http' => { 'url' => 'https://x.test' } } }].each do |answer|
+    same_url = remote_subscription
+    same_url['notification']['httpCustom']['headers']['X-Gtt-Webhook-Secret'] = 'b' * 64
+    [foreign, same_url, {}, [], nil, { 'notification' => 'x' }, { 'notification' => { 'http' => { 'url' => 'https://x.test' } } }].each do |answer|
       sent = stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'), subscription: answer)
       post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
       assert_equal I18n.t(:subscription_not_created_here), error_message_header
@@ -358,13 +360,37 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     renamed['notification']['httpCustom']['headers'].transform_keys!(&:downcase)
     masked = remote_subscription
     masked['notification']['httpCustom'].delete('headers')
-    [renamed, masked].each do |answer|
+    starred = remote_subscription
+    starred['notification']['httpCustom']['headers']['X-Gtt-Webhook-Secret'] = '*****'
+    [renamed, masked, starred].each do |answer|
       @template.update_column(:subscription_id, 'sub-own')
       stub_unpublish(Net::HTTPNoContent.new('1.1', '204', 'No Content'), subscription: answer)
       post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
       assert_equal I18n.t(:subscription_unpublished), error_message_header
       assert_nil @template.reload.subscription_id
     end
+  end
+
+  def test_unpublish_of_a_missing_subscription_sends_no_delete
+    stored_template.update_column(:subscription_id, 'sub-gone')
+    sent = []
+    Net::HTTP.any_instance.stubs(:request).with { |req| sent |= [req] }
+             .returns(Net::HTTPNotFound.new('1.1', '404', 'Not Found'))
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:subscription_unpublished), error_message_header
+    assert_equal ['GET'], sent.map(&:method)
+    assert_nil @template.reload.subscription_id
+  end
+
+  def test_unpublish_reports_a_token_that_may_not_read
+    stored_template.update_column(:subscription_id, 'sub-stays')
+    sent = []
+    Net::HTTP.any_instance.stubs(:request).with { |req| sent |= [req] }
+             .returns(Net::HTTPForbidden.new('1.1', '403', 'Forbidden'))
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:subscription_sync_error), error_message_header
+    assert_equal ['GET'], sent.map(&:method)
+    assert_equal 'sub-stays', @template.reload.subscription_id
   end
 
   # In this mode the token belongs to the user, so the broker decides.

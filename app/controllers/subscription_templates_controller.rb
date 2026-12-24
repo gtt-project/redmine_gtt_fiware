@@ -510,7 +510,17 @@ class SubscriptionTemplatesController < ApplicationController
                    body: @json_payload, content_type: @subscription_request.content_type
                  )
                when 'unpublish'
-                 return false unless removable_with_stored_token?(connection)
+                 # With a token that the user does not have, only a subscription
+                 # created for this template may be removed.
+                 if connection.stored_auth?
+                   remote = remote_subscription_state(connection)
+                   return false if remote == :refused
+
+                   if remote == :gone
+                     @subscription_template.clear_subscription_id!
+                     return true
+                   end
+                 end
 
                  RedmineGttFiware::BrokerHttp.request(
                    :delete, @broker_url, connection: connection, token: @fiware_broker_auth_token
@@ -544,27 +554,23 @@ class SubscriptionTemplatesController < ApplicationController
     false
   end
 
-  # The id of the subscription can be entered by hand. With a token that the
-  # user does not have, only a subscription created for this template may be
-  # removed, so the broker is asked for it first.
-  def removable_with_stored_token?(connection)
-    return true unless connection.stored_auth?
-
+  # Asks the broker for the subscription, because its id can be entered by
+  # hand. Returns :own, :gone or :refused; the last one sets the error message.
+  def remote_subscription_state(connection)
     response = RedmineGttFiware::BrokerHttp.request(
       :get, @broker_url, connection: connection, token: @fiware_broker_auth_token
     )
-    # Already gone: the DELETE that follows is answered with 404 as well.
-    return true if response.is_a?(Net::HTTPNotFound)
+    return :gone if response.is_a?(Net::HTTPNotFound)
 
     if !response.is_a?(Net::HTTPSuccess)
-      Rails.logger.error "FIWARE Broker error: #{response.code} #{response.message}"
-      @error_message = l(:general_action_error)
+      Rails.logger.error "FIWARE Broker error: the subscription could not be read before removing it: #{response.code}"
+      @error_message = l(:subscription_sync_error)
     elsif @subscription_request.created_for_template?(JSON.parse(response.body))
-      return true
+      return :own
     else
       @error_message = l(:subscription_not_created_here)
     end
-    false
+    :refused
   end
 
   # The subscription is live on the broker at this point; failing to store its

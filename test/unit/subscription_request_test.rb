@@ -29,7 +29,7 @@ class SubscriptionRequestTest < ActiveSupport::TestCase
     # shape (`.../subscription_template/123/notification`).
     t.id = 123
     t.entities = [{ 'idPattern' => '.*', 'type' => 'TemperatureSensor' }]
-    t.webhook_secret = 'secret-abc'
+    t.webhook_secret = 'abc123ef' * 8
     t.alteration_types = overrides[:alteration_types] if overrides.key?(:alteration_types)
     t
   end
@@ -64,7 +64,7 @@ class SubscriptionRequestTest < ActiveSupport::TestCase
     foreign = payload('NGSI-LD')
     foreign['notification']['endpoint'] = {
       'uri' => 'https://other.example.com/notify',
-      'receiverInfo' => [{ 'key' => 'X-Gtt-Webhook-Secret', 'value' => 'other' }]
+      'receiverInfo' => [{ 'key' => 'X-Gtt-Webhook-Secret', 'value' => 'f' * 64 }]
     }
     odd = [nil, [], 'text', {}, { 'notification' => [] }, { 'notification' => { 'endpoint' => 'x' } },
            { 'notification' => { 'endpoint' => { 'receiverInfo' => ['x', { 'key' => 1 }] } } }]
@@ -185,7 +185,7 @@ class SubscriptionRequestTest < ActiveSupport::TestCase
     http_custom = payload('NGSIv2').dig('notification', 'httpCustom')
     assert_equal 'https://redmine.example.com/fiware/subscription_template/123/notification', http_custom['url']
     assert_equal 'POST', http_custom['method']
-    assert_equal 'secret-abc', http_custom.dig('headers', 'X-Gtt-Webhook-Secret')
+    assert_equal 'abc123ef' * 8, http_custom.dig('headers', 'X-Gtt-Webhook-Secret')
     # The broker does no field templating anymore (#64): no json block.
     assert_nil http_custom['json']
   end
@@ -218,7 +218,7 @@ class SubscriptionRequestTest < ActiveSupport::TestCase
     endpoint = payload('NGSI-LD').dig('notification', 'endpoint')
     assert_equal 'https://redmine.example.com/fiware/subscription_template/123/notification', endpoint['uri']
     secret = endpoint['receiverInfo'].find { |h| h['key'] == 'X-Gtt-Webhook-Secret' }
-    assert_equal 'secret-abc', secret['value']
+    assert_equal 'abc123ef' * 8, secret['value']
     assert endpoint['receiverInfo'].any? { |h| h['key'] == 'X-Redmine-GTT-Subscription-Template-URL' }
   end
 
