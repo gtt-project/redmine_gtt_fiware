@@ -54,7 +54,7 @@ class SubscriptionIssuesController < ApplicationController
     # Federation suppression and watch handling (#70) are deliberate,
     # successful outcomes: a batch of only those must be a 200, or the
     # broker retries.
-    if saved.empty? && raised.any?
+    if saved.empty? && federated.zero? && raised.any?
       render json: { processed: results.size, error: 'Internal error' }, status: :internal_server_error
     elsif saved.empty? && failed.any?
       render json: {
@@ -95,7 +95,7 @@ class SubscriptionIssuesController < ApplicationController
   # #create can answer 400 (bad request) rather than 422 (well-formed but
   # unprocessable).
   #
-  # Entities without a string id are dropped: both standards require one, and an
+  # Entities without a usable string id are dropped: both standards require one, and an
   # id-less entity cannot be deduplicated, so a broker redelivery would
   # create a fresh duplicate issue on every attempt.
   def notification_entities
@@ -112,9 +112,14 @@ class SubscriptionIssuesController < ApplicationController
         []
       end
 
-    entities.select { |entity| entity.is_a?(Hash) && entity['id'].is_a?(String) && entity['id'].present? }
+    entities.select { |entity| entity.is_a?(Hash) && usable_id?(entity['id']) }
   rescue JSON::ParserError
     :invalid_json
+  end
+
+  # PostgreSQL cannot store a NUL character, and no valid id contains one.
+  def usable_id?(id)
+    id.is_a?(String) && id.present? && !id.include?("\0")
   end
 
   # Authenticates the notification on the template's webhook secret, then acts

@@ -747,10 +747,19 @@ class SubscriptionIssuesControllerTest < ActionController::TestCase
     assert_not_includes response.body, 'internal detail'
   end
 
-  def test_create_ignores_an_entity_whose_id_is_not_a_string
+  def test_create_ignores_an_entity_without_a_usable_id
     assert_difference 'Issue.count', 1 do
-      post_notification(entities: [entity('id' => { 'a' => 1 }), entity])
+      post_notification(entities: [entity('id' => { 'a' => 1 }), entity('id' => "urn:x\u0000y"), entity])
     end
+    assert_response :success
+  end
+
+  # A broker would send the notes again if one broken entity made this a 500.
+  def test_a_watch_that_wrote_a_note_is_a_success_despite_a_broken_entity
+    result = RedmineGttFiware::NotificationProcessor::Result
+    RedmineGttFiware::NotificationProcessor.any_instance.stubs(:process)
+                                           .returns(result.new(federated: 1)).then.raises(StandardError, 'broken')
+    post_notification(entities: [entity, entity('id' => 'urn:x:2')])
     assert_response :success
   end
 
