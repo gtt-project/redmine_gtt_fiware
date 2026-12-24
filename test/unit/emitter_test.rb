@@ -474,6 +474,20 @@ class EmitterTest < ActiveSupport::TestCase
     assert_equal 2, attempts.length, 'the second connection must still be attempted'
   end
 
+  def test_only_the_stored_mode_sends_the_token
+    @connection.update_column(:auth_mode, 'browser')
+    with_settings plugin_redmine_gtt_fiware: { 'fiware_instance_id' => 'test-town' } do
+      sent = []
+      Net::HTTP.any_instance.stubs(:request).with { |request| sent << request; true }
+               .returns(Net::HTTPCreated.new('1.1', '201', 'Created'))
+      issue = Issue.find(1)
+      issue.subject = 'Changed'
+      issue.save!
+      assert_equal 1, sent.size
+      assert_nil sent.first['X-Api-Key']
+    end
+  end
+
   # --- withdrawal: an entity must not outlive the right to publish it -------
 
   def withdrawals(requests)

@@ -45,11 +45,8 @@ module RedmineGttFiware
     end
 
     def clear_subscription_id
-      return :subscription_sync_removed if @template.update(subscription_id: nil)
-
-      Rails.logger.error 'FIWARE broker sync: clearing the removed subscription failed: ' \
-                         "#{@template.errors.full_messages.join(', ')}"
-      :subscription_sync_error
+      @template.clear_subscription_id!
+      :subscription_sync_removed
     end
 
     # Maps the broker's reported subscription state onto the local status.

@@ -30,10 +30,11 @@ module RedmineGttFiware
       substitute_structure(template_geometry, entity)
     end
 
+    # NUL characters are valid JSON but PostgreSQL cannot store them.
     def stringify(value)
       case value
       when nil then ''
-      when String then value
+      when String then value.delete("\u0000")
       else value.to_json
       end
     end

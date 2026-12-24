@@ -30,8 +30,9 @@ class SubscriptionIssuesController < ApplicationController
   WEBHOOK_SECRET_HEADER = RedmineGttFiware::SubscriptionRequest::WEBHOOK_SECRET_HEADER
 
   # Processes every entity in the notification. Returns 200 with a summary when
-  # at least one issue was persisted, and 422 only when the whole batch failed
-  # validation (a permanent error the broker should not retry).
+  # at least one issue was persisted, 422 when the whole batch failed
+  # validation (a permanent error the broker should not retry), and 500 when
+  # nothing was persisted and at least one entity raised an unexpected error.
   def create
     entities = notification_entities
     if entities == :invalid_json
@@ -44,16 +45,18 @@ class SubscriptionIssuesController < ApplicationController
     end
 
     processor = RedmineGttFiware::NotificationProcessor.new(@subscription_template)
-    results = entities.map { |entity| processor.process(entity) }
+    results = entities.map { |entity| process_entity(processor, entity) }
     saved = results.select(&:saved?)
     suppressed = results.count(&:suppressed?)
     federated = results.select(&:federated?).sum(&:federated)
-    failed = results.reject { |r| r.saved? || r.suppressed? || r.federated? }
+    raised, failed = results.reject { |r| r.saved? || r.suppressed? || r.federated? }.partition(&:error)
 
     # Federation suppression and watch handling (#70) are deliberate,
     # successful outcomes: a batch of only those must be a 200, or the
     # broker retries.
-    if saved.empty? && failed.any?
+    if saved.empty? && federated.zero? && raised.any?
+      render json: { processed: results.size, error: 'Internal error' }, status: :internal_server_error
+    elsif saved.empty? && failed.any?
       render json: {
         processed: results.size,
         suppressed: suppressed,
@@ -73,6 +76,16 @@ class SubscriptionIssuesController < ApplicationController
 
   private
 
+  # One broken entity must not lose the others in the same notification. The
+  # details go to the log only.
+  def process_entity(processor, entity)
+    processor.process(entity)
+  rescue StandardError => e
+    logger.error "[FIWARE] Processing #{entity['id'].inspect} for subscription template " \
+                 "#{@subscription_template.id} failed: #{e.class}: #{e.message}"
+    RedmineGttFiware::NotificationProcessor::Result.new(error: e)
+  end
+
   # Parses the broker notification body and returns the entity hashes to
   # process. Reads the raw JSON body directly (not filtered params) so
   # arbitrary entity attribute names survive untouched. Accepts the NGSIv2
@@ -82,7 +95,7 @@ class SubscriptionIssuesController < ApplicationController
   # #create can answer 400 (bad request) rather than 422 (well-formed but
   # unprocessable).
   #
-  # Entities without an id are dropped: both standards require one, and an
+  # Entities without a usable string id are dropped: both standards require one, and an
   # id-less entity cannot be deduplicated, so a broker redelivery would
   # create a fresh duplicate issue on every attempt.
   def notification_entities
@@ -99,9 +112,14 @@ class SubscriptionIssuesController < ApplicationController
         []
       end
 
-    entities.select { |entity| entity.is_a?(Hash) && entity['id'].present? }
+    entities.select { |entity| entity.is_a?(Hash) && usable_id?(entity['id']) }
   rescue JSON::ParserError
     :invalid_json
+  end
+
+  # PostgreSQL cannot store a NUL character, and no valid id contains one.
+  def usable_id?(id)
+    id.is_a?(String) && id.present? && !id.include?("\0")
   end
 
   # Authenticates the notification on the template's webhook secret, then acts

@@ -110,11 +110,10 @@ class SubscriptionTemplatesController < ApplicationController
   end
 
   def update_subscription_id
-    # @subscription_template is loaded by the find_subscription_template
-    # before_action. presence: browser-mode unpublish PATCHes an empty string;
-    # store nil so a cleared subscription looks the same regardless of which
-    # mode cleared it.
-    unless @subscription_template.update(subscription_id: params[:subscription_id].presence)
+    # Browser-mode unpublish PATCHes an empty string to clear the id.
+    if params[:subscription_id].blank?
+      @subscription_template.clear_subscription_id!
+    elsif !@subscription_template.update(subscription_id: params[:subscription_id])
       Rails.logger.error "Subscription id for template #{@subscription_template.id} could not be stored: " \
                          "#{@subscription_template.errors.full_messages.join(', ')}"
     end
@@ -166,6 +165,13 @@ class SubscriptionTemplatesController < ApplicationController
   end
 
   def publish
+    # Checked before the broker is called: the id of a subscription created
+    # for an invalid template could not be stored.
+    unless @subscription_template.valid?
+      return reject_broker_action(l(:subscription_template_invalid,
+                                    errors: @subscription_template.errors.full_messages.join(', ')))
+    end
+
     # Ensure the template has a webhook secret (backfills a blank one); the
     # secret is stable for the life of the template so the broker and plugin
     # never disagree on it. prepare_payload (below) embeds it.
@@ -174,6 +180,10 @@ class SubscriptionTemplatesController < ApplicationController
   end
 
   def unpublish
+    if @subscription_template.subscription_id.blank?
+      return reject_broker_action(l(:subscription_sync_no_subscription))
+    end
+
     @subscription_request = subscription_request
     @broker_url = @subscription_request.subscription_url
     handle_publish_unpublish('unpublish', l(:subscription_unpublished), 'unpublish')
@@ -209,7 +219,7 @@ class SubscriptionTemplatesController < ApplicationController
       return
     end
 
-    raw_entity = fetch_sample_entity(connection, params[:entity_type].to_s.strip)
+    raw_entity = fetch_sample_entity(connection, params[:entity_type].to_s.strip, preview_context(connection))
     if raw_entity.nil?
       render json: { error: @preview_error }, status: :unprocessable_entity
       return
@@ -230,18 +240,20 @@ class SubscriptionTemplatesController < ApplicationController
   # GET one entity of the type from the broker's entities endpoint. Uses the
   # connection's stored token when it has one; an open broker works without.
   # Returns nil (with @preview_error set) on any failure.
-  def fetch_sample_entity(connection, entity_type)
+  def fetch_sample_entity(connection, entity_type, context)
     if entity_type.blank?
       @preview_error = l(:preview_no_entity_type)
       return nil
     end
 
     url = "#{connection.api_base}/entities?#{URI.encode_www_form(type: entity_type, limit: 1)}"
+    headers = { 'Accept' => 'application/json' }
+    headers['Link'] = RedmineGttFiware::BrokerHttp.context_link(context) if context
     response = RedmineGttFiware::BrokerHttp.request(
       :get, url,
       connection: connection,
-      token: connection.stored_auth? ? connection.auth_token : nil,
-      headers: { 'Accept' => 'application/json' }
+      token: connection.server_token,
+      headers: headers
     )
 
     unless response.is_a?(Net::HTTPSuccess)
@@ -259,6 +271,21 @@ class SubscriptionTemplatesController < ApplicationController
   rescue StandardError => e
     Rails.logger.error "FIWARE preview fetch failed: #{e.message}"
     @preview_error = l(:preview_broker_error, code: e.class.name)
+    nil
+  end
+
+  # The context the subscription would use, so that a short type name matches
+  # the same entities in the preview. Nil for NGSIv2 and for anything that is
+  # not a plain URL.
+  def preview_context(connection)
+    return unless connection.ngsi_ld?
+
+    url = SubscriptionTemplate.new(
+      broker_connection: connection, context: params[:context].to_s.strip,
+      federation_watch: params[:federation_watch]
+    ).effective_context
+    url if URI.parse(url.to_s).is_a?(URI::HTTP)
+  rescue URI::InvalidURIError
     nil
   end
 
@@ -308,6 +335,18 @@ class SubscriptionTemplatesController < ApplicationController
   # calls the broker straight from the browser.
   def server_side_broker_call?
     @subscription_template.broker_connection&.server_side?
+  end
+
+  # Answers publish and unpublish without calling the broker, in the format
+  # each mode expects.
+  def reject_broker_action(message)
+    if server_side_broker_call?
+      render_subscription_templates(message)
+    else
+      respond_to do |format|
+        format.js { render js: "showNotification(#{message.to_json});" }
+      end
+    end
   end
 
   def render_subscription_templates(message)
@@ -483,41 +522,18 @@ class SubscriptionTemplatesController < ApplicationController
     Rails.logger.info "FIWARE Broker Response Code: #{response.code}"
     Rails.logger.info "FIWARE Broker Response Message: #{response.message}"
 
-    if response.code.to_i == 201 && action == 'publish'
-      location_header = response['location'] || response['Location']
-      if location_header
-        subscription_id = location_header.split('/').last
-        # The subscription is live on the broker at this point; failing to
-        # store its id locally must be surfaced, not silently ignored.
-        unless @subscription_template.update(subscription_id: subscription_id)
-          Rails.logger.error "Subscription #{subscription_id} published but could not be stored: #{@subscription_template.errors.full_messages.join(', ')}"
-          @error_message = l(:general_action_error)
-          return false
-        end
-        return true
-      else
-        Rails.logger.error "Location header is missing in the response"
-        @error_message = l(:general_action_error)
-        return false
-      end
-    elsif response.code.to_i == 204 && action == 'unpublish'
-      # The subscription is gone on the broker either way; failing to clear
-      # the local id must be surfaced, like the publish case above.
-      unless @subscription_template.update(subscription_id: nil)
-        Rails.logger.error "Subscription removed on the broker but the local id could not be cleared: " \
-                           "#{@subscription_template.errors.full_messages.join(', ')}"
-        @error_message = l(:general_action_error)
-        return false
-      end
-      return true
-    end
-
-    if response.code.to_i >= 400
+    # 404 on unpublish: the subscription is already gone.
+    unless response.is_a?(Net::HTTPSuccess) || (action == 'unpublish' && response.is_a?(Net::HTTPNotFound))
       Rails.logger.error "FIWARE Broker error: #{response.body}"
       @error_message = l(:general_action_error)
-      false
-    else
+      return false
+    end
+
+    if action == 'unpublish'
+      @subscription_template.clear_subscription_id!
       true
+    else
+      store_published_subscription(response)
     end
   rescue StandardError => e
     Rails.logger.error "Error handling FIWARE action: #{e.message}"
@@ -526,4 +542,19 @@ class SubscriptionTemplatesController < ApplicationController
     false
   end
 
+  # The subscription is live on the broker at this point; failing to store its
+  # id locally must be surfaced, not silently ignored.
+  def store_published_subscription(response)
+    subscription_id = response['Location'].to_s.split('/').last
+    if subscription_id.blank?
+      Rails.logger.error 'Location header is missing in the response'
+    elsif @subscription_template.update(subscription_id: subscription_id)
+      return true
+    else
+      Rails.logger.error "Subscription #{subscription_id} published but could not be stored: " \
+                         "#{@subscription_template.errors.full_messages.join(', ')}"
+    end
+    @error_message = l(:general_action_error)
+    false
+  end
 end

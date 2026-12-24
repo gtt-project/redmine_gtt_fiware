@@ -23,6 +23,12 @@ module RedmineGttFiware
       delete: Net::HTTP::Delete
     }.freeze
 
+    # The Link header value that names a JSON-LD context. NGSI-LD requests
+    # without a body need it, so that the broker can expand short names.
+    def self.context_link(url)
+      %(<#{url}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json")
+    end
+
     # Sends one request to a full URL (usually built from
     # BrokerConnection#api_base) and returns the Net::HTTPResponse.
     #

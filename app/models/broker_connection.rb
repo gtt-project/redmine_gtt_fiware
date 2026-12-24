@@ -62,6 +62,8 @@ class BrokerConnection < ApplicationRecord
   # (Authorization: Bearer), not a raw token in the Authorization header --
   # otherwise the two spellings of the default silently differ.
   before_validation :normalize_token_header
+  # The other modes promise that no token is kept on the server.
+  before_save :clear_auth_token, unless: :stored_auth?
   validates :token_header, format: { with: HEADER_NAME_PATTERN, message: :invalid_token_header }, allow_blank: true
   validate :url_must_be_http
 
@@ -83,6 +85,12 @@ class BrokerConnection < ApplicationRecord
   # 'browser' talks to the broker straight from the browser.
   def server_side?
     ['stored', 'proxied'].include?(auth_mode)
+  end
+
+  # The token for calls that no user starts (emission, federation queries).
+  # Only the stored mode has one.
+  def server_token
+    auth_token if stored_auth?
   end
 
   # Modes that need the user to supply a token in the browser (the token box
@@ -165,6 +173,10 @@ class BrokerConnection < ApplicationRecord
   end
 
   private
+
+  def clear_auth_token
+    self[:auth_token] = nil
+  end
 
   def normalize_token_header
     self.token_header = token_header.to_s.strip.presence

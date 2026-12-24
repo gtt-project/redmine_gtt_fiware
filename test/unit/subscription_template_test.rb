@@ -485,6 +485,21 @@ class SubscriptionTemplateTest < ActiveSupport::TestCase
     assert template.valid?, template.errors.full_messages.join(', ')
   end
 
+  def test_the_tracker_must_belong_to_the_project
+    tracker = Tracker.create!(name: 'Elsewhere', default_status_id: 1)
+    template = SubscriptionTemplate.new(valid_attributes(tracker_id: tracker.id))
+    assert_not template.valid?
+    assert template.errors[:tracker].present?
+  end
+
+  def test_a_tracker_removed_from_the_project_later_does_not_block_edits
+    template = SubscriptionTemplate.create!(valid_attributes)
+    template.project.trackers.delete(template.tracker)
+    template = SubscriptionTemplate.find(template.id)
+    template.comment = 'edited'
+    assert template.valid?, template.errors.full_messages.join(', ')
+  end
+
   def test_the_subscription_id_must_stay_inside_one_path_segment
     template = SubscriptionTemplate.create!(valid_attributes)
     ['../entities/urn:x:1', '..', 'a/b', 'a?b', 'a#b', '%2e%2e%2fentities', "a\nb", 'a%252Fb', '%FF'].each do |id|

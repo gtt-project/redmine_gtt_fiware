@@ -287,6 +287,68 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_equal 'sub-stays', @template.reload.subscription_id
   end
 
+  def test_a_redirect_is_not_a_successful_publish_or_unpublish
+    stored_template
+    Net::HTTP.any_instance.stubs(:request).returns(Net::HTTPMovedPermanently.new('1.1', '301', 'Moved'))
+
+    post :publish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:general_action_error), error_message_header
+
+    @template.update_column(:subscription_id, 'sub-stays')
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:general_action_error), error_message_header
+    assert_equal 'sub-stays', @template.reload.subscription_id
+  end
+
+  def test_unpublish_clears_the_id_on_any_success_and_when_already_gone
+    stored_template
+    [Net::HTTPOK.new('1.1', '200', 'OK'), Net::HTTPNotFound.new('1.1', '404', 'Not Found')].each do |answer|
+      @template.update_column(:subscription_id, 'sub-gone')
+      Net::HTTP.any_instance.stubs(:request).returns(answer)
+      post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+      assert_equal I18n.t(:subscription_unpublished), error_message_header
+      assert_nil @template.reload.subscription_id
+    end
+  end
+
+  def test_unpublish_without_a_subscription_does_not_call_the_broker
+    stored_template
+    Net::HTTP.any_instance.expects(:request).never
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:subscription_sync_no_subscription), error_message_header
+  end
+
+  # A template can become invalid after it was saved. Its subscription must
+  # still be removable, but no new one may be created.
+  def test_an_invalid_template_can_be_unpublished_but_not_published
+    stored_template.update_columns(subscription_id: 'sub-gone', description: '')
+    Net::HTTP.any_instance.stubs(:request).returns(Net::HTTPNoContent.new('1.1', '204', 'No Content'))
+    post :unpublish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_equal I18n.t(:subscription_unpublished), error_message_header
+    assert_nil @template.reload.subscription_id
+
+    Net::HTTP.any_instance.expects(:request).never
+    post :publish, params: { project_id: @project.id, id: @template.id }, xhr: true
+    assert_includes error_message_header, 'Description'
+    assert_nil @template.reload.subscription_id
+  end
+
+  def test_an_invalid_template_is_not_published_from_the_browser
+    @template.update_columns(description: "")
+    post :publish, params: { project_id: @project.id, id: @template.id }, xhr: true, format: :js
+    assert_response :success
+    assert_match(/\AshowNotification\(".*Description.*"\);\z/, response.body)
+    assert_not_includes response.body, 'fetch('
+  end
+
+  def test_an_empty_id_clears_the_subscription_of_an_invalid_template
+    @template.update_columns(subscription_id: 'sub-gone', description: '')
+    patch :update_subscription_id, params: { project_id: @project.id, id: @template.id, subscription_id: '' },
+                                   xhr: true, format: :js
+    assert_response :success
+    assert_nil @template.reload.subscription_id
+  end
+
   # Proxied mode relays a browser-supplied token; without the header token
   # the broker is never called.
   def test_proxied_publish_without_a_header_token_is_an_error
@@ -312,7 +374,8 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
       url: 'https://broker.example.com',
       auth_mode: 'stored',
       auth_token: 'the-api-key',
-      token_header: 'X-Api-Key'
+      token_header: 'X-Api-Key',
+      context: 'https://example.com/context.jsonld'
     )
     @template.update_column(:broker_connection_id, api_key_connection.id)
 
@@ -484,6 +547,35 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_response :success
     assert_select 'form[data-wizard]', 0
     assert_select '#gtt-fiware-wizard', 0
+  end
+
+  # A removed member must not be replaced by whoever is first in the list.
+  def test_edit_offers_a_blank_member_when_the_user_is_locked
+    @template.member.user.update_columns(status: User::STATUS_LOCKED)
+    @request.session[:user_id] = 1
+    get :edit, params: { project_id: @project.id, id: @template.id }
+    assert_response :success
+    assert_select '#subscription_template_member_id option[value=""]', 1
+    assert_select '#subscription_template_member_id option[selected]', 0
+  end
+
+  def test_edit_offers_a_blank_priority_when_the_priority_was_deleted
+    @template.update_columns(issue_priority_id: nil)
+    get :edit, params: { project_id: @project.id, id: @template.id }
+    assert_response :success
+    assert_select '#subscription_template_issue_priority_id option[value=""]', 1
+  end
+
+  def test_edit_offers_a_blank_member_when_the_member_was_removed
+    @template.update_columns(member_id: nil)
+    get :edit, params: { project_id: @project.id, id: @template.id }
+    assert_response :success
+    assert_select '#subscription_template_member_id option[value=""]', 1
+    assert_select '#subscription_template_member_id option[selected]', 0
+
+    @template.update_columns(member_id: 1)
+    get :edit, params: { project_id: @project.id, id: @template.id }
+    assert_select '#subscription_template_member_id option[value=""]', 0
   end
 
   # Sections with stored values are expanded on edit so nothing is hidden.
@@ -669,6 +761,30 @@ class SubscriptionTemplatesControllerTest < ActionController::TestCase
     assert_nil json['notes']
     assert_equal 'urn:ngsi-ld:TemperatureSensor:001', json['entity_id']
     assert json['has_geometry']
+  end
+
+  # Without the context an NGSI-LD broker does not recognize a short type.
+  def test_preview_sends_the_context_the_subscription_would_use
+    connection = BrokerConnection.create!(
+      name: 'LD', standard: 'NGSI-LD', url: 'https://ld.example.com',
+      auth_mode: 'browser', context: 'https://example.com/connection.jsonld'
+    )
+    {
+      {} => 'https://example.com/connection.jsonld',
+      { context: 'https://example.com/own.jsonld' } => 'https://example.com/own.jsonld',
+      { federation_watch: true } => RedmineGttFiware::EmissionVocabulary::TASK_CONTEXT,
+      { context: "https://example.com/a>\r\nX-Evil: 1" } => nil,
+      { context: '{"a": "b"}' } => nil
+    }.each do |overrides, expected|
+      links = []
+      answer = Net::HTTPOK.new('1.1', '200', 'OK')
+      answer.stubs(:body).returns('[{"id": "urn:x:1", "type": "X"}]')
+      Net::HTTP.any_instance.stubs(:request).with { |request| links << request['Link']; true }.returns(answer)
+
+      post :preview, params: preview_params({ broker_connection_id: connection.id }.merge(overrides))
+      assert_response :success
+      expected ? assert_includes(links.last, "<#{expected}>;") : assert_nil(links.last)
+    end
   end
 
   def test_preview_reports_when_no_entity_matches

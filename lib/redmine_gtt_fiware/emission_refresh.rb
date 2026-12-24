@@ -108,7 +108,7 @@ module RedmineGttFiware
       end
 
       BrokerHttp.request(:post, "#{@connection.api_base}/entities",
-                         connection: @connection, token: @connection.auth_token,
+                         connection: @connection, token: @connection.server_token,
                          body: @entity, content_type: 'application/ld+json')
     end
 
@@ -128,7 +128,7 @@ module RedmineGttFiware
       resource = ["entities/#{@entity['id']}", subresource].compact.join('/')
       headers = body.nil? && context_link ? { 'Link' => context_link } : {}
       BrokerHttp.request(method, "#{@connection.api_base}/#{resource}",
-                         connection: @connection, token: @connection.auth_token,
+                         connection: @connection, token: @connection.server_token,
                          headers: headers,
                          body: body, content_type: body ? 'application/ld+json' : nil)
     end
@@ -144,7 +144,7 @@ module RedmineGttFiware
       url = Array(@entity['@context']).find do |entry|
         entry.is_a?(String) && entry != IssueEntity::CORE_CONTEXT && !entry.include?('ngsi-ld-core-context')
       end
-      @context_link = url && %(<#{url}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json")
+      @context_link = url && BrokerHttp.context_link(url)
     end
   end
 end

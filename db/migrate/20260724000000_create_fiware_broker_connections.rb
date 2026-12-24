@@ -33,8 +33,27 @@ class CreateFiwareBrokerConnections < ActiveRecord::Migration[6.1]
     remove_column :fiware_subscription_templates, :fiware_servicepath
   end
 
+  # Reverting has to work, because uninstalling the plugin runs through it.
+  # The broker settings return to the templates; stored tokens are dropped with
+  # the connections, since the old schema had no place for them. The restored
+  # columns stay nullable: a template can exist without a connection.
   def down
-    raise ActiveRecord::IrreversibleMigration
+    add_column :fiware_subscription_templates, :broker_url, :text
+    add_column :fiware_subscription_templates, :standard, :string
+    add_column :fiware_subscription_templates, :fiware_service, :text
+    add_column :fiware_subscription_templates, :fiware_servicepath, :text
+
+    execute(<<~SQL.squish)
+      UPDATE fiware_subscription_templates
+      SET broker_url = c.url, standard = c.standard,
+          fiware_service = c.fiware_service, fiware_servicepath = c.fiware_servicepath
+      FROM fiware_broker_connections c
+      WHERE c.id = fiware_subscription_templates.broker_connection_id
+    SQL
+
+    remove_reference :fiware_subscription_templates, :broker_connection,
+                     foreign_key: { to_table: :fiware_broker_connections }, index: true
+    drop_table :fiware_broker_connections
   end
 
   private
